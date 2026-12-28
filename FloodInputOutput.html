@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="en"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Flood · Search lab · Team 10</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b1424;color:#f3f7ff;font:16px/1.44 system-ui,sans-serif;--mint:#61ecd2;--grey:#afc1d9;--line:#2b405d;--panel:#121f34}
+main{max-width:1240px;margin:auto;padding:22px 28px}header,nav,.row,.metrics,.legend,.controls,.split{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header,.split{justify-content:space-between}header{border-bottom:1px solid var(--line);padding-bottom:17px;margin-bottom:16px}
+h1,h2,p{margin:0}h1{font-size:30px;letter-spacing:-1px}h1 span{color:var(--mint)}h2{font-size:18px}small,.muted{color:var(--grey)}.tag,dt{color:var(--grey);font-size:11px;letter-spacing:1.5px;text-transform:uppercase;font-weight:700}button,select{cursor:pointer;border:1px solid #38506e;border-radius:8px;padding:10px 15px;background:#182a44;color:inherit;font:bold 14px system-ui}button:hover,select:hover{border-color:var(--mint)}button:disabled{opacity:.43;cursor:default}button.on,#play{background:var(--mint);color:#06251f;border-color:var(--mint)}.main{display:grid;grid-template-columns:290px minmax(0,1fr);gap:16px}article,details{border:1px solid var(--line);border-radius:15px;background:var(--panel);padding:18px;min-width:0}
+#board{display:grid;gap:6px;margin:18px 1px 12px}.cell{border-radius:9px;display:grid;place-items:center;font-weight:800;color:#101b2a;aspect-ratio:1;transition:background-color .3s;min-width:0}.active{outline:3px solid white;outline-offset:-3px;box-shadow:inset 0 0 0 5px #0002}#path{font-weight:bold;overflow-wrap:anywhere;margin:4px 0 12px;font-size:17px}#tree{margin:8px 0;overflow:auto;max-height:358px;background-color:#0d192c;border-radius:10px;background-image:radial-gradient(#21324a 1px,transparent 1px);background-size:17px 17px}svg{display:block;margin:auto}.legend{gap:15px;font-size:12px;color:var(--grey)}.legend b{color:var(--mint)}.legend em{font-style:normal;color:#ff9a82}.queue{display:flex;gap:7px;min-height:37px;flex-wrap:wrap;align-items:center;margin:6px 0}.chip{background:#213654;padding:6px 11px;border-radius:7px;font:600 14px monospace;color:#dce9fb}.chip:first-child{background:#164642;color:var(--mint)}.metrics{border-top:1px solid var(--line);margin:14px 0 0;padding-top:13px;justify-content:space-between}dl,dd{margin:0}dd{font-size:20px;font-weight:700}.controls{margin:13px 0 17px;gap:8px}.controls input{min-width:80px;flex:1;accent-color:var(--mint)}#counter{font-size:14px;min-width:65px;text-align:center}.note{border-left:3px solid var(--mint);padding:3px 13px;margin:16px 0 14px;min-height:58px}.note h2{color:var(--mint);font-size:17px}.note p{font-size:15px;margin-top:4px}summary{cursor:pointer;font-weight:bold;color:var(--mint)}details{margin:12px 0}details p{margin:11px 0;color:#d8e3f2;max-width:91ch}table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;padding:9px;border-bottom:1px solid var(--line)}.overflow{overflow:auto}code{color:#a3f6e8}#result{color:var(--mint);font-weight:700}#speed{max-width:90px}#board .cell{font-size:clamp(13px,2vw,22px)}
+@media(max-width:840px){main{padding:14px}.main{grid-template-columns:1fr}.left{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:center}#board{max-width:240px;margin:8px 0}article{padding:13px}.metrics{gap:9px}.controls input{flex-basis:100%;order:-1}nav{gap:6px}button,select{padding:9px 10px;font-size:13px}#tree{max-height:325px}.split{gap:6px}#counter{font-size:12px;min-width:47px}.note{margin:12px 0}.tag,dt{font-size:10px}h1{font-size:26px}}
+@media(max-width:480px){.left{gap:12px}.left small{font-size:11px}#path{font-size:14px}.cell{border-radius:5px}#board{gap:4px}.active{outline-width:2px}dd{font-size:17px}h2{font-size:16px}.controls{gap:5px}.controls button,.controls select{font-size:12px;padding:9px 8px}.legend{font-size:11px;gap:9px}.left .tag{letter-spacing:.6px}}
+@media(min-width:841px) and (max-height:850px){main{padding-top:12px}header{padding-bottom:8px;margin-bottom:10px}article{padding:12px 16px}#tree{max-height:312px}#board{max-width:210px;margin:10px auto}.note{margin:8px 0;min-height:52px}.controls{margin:9px 0}.metrics{margin-top:8px;padding-top:8px}#path{margin-bottom:5px}}
+[hidden]{display:none!important}.io{display:grid;grid-template-columns:minmax(360px,0.9fr) minmax(0,1.1fr);gap:16px;margin:14px 0}form{padding:15px 18px;border:1px solid var(--line);background:var(--panel);border-radius:15px}.inputs{display:grid;grid-template-columns:1fr .65fr;gap:12px;margin:5px 0}.inputs label{font-size:13px;color:var(--grey);display:block;font-weight:600}.inputs textarea,.inputs input{display:block;box-sizing:border-box;background:#091729;color:white;border:1px solid #415878;border-radius:7px;padding:7px 10px;margin-top:4px;width:100%;font:16px/1.22 monospace}.inputs textarea{resize:vertical;min-height:96px;letter-spacing:3px}.inputs input{height:40px}#solve{width:100%;background:var(--mint);color:#10273a;margin-top:10px;border:0}#example{font-size:12px;padding:5px 10px}#swatches{display:flex;gap:8px;flex-wrap:wrap;font-size:11px;color:var(--grey);margin-top:8px}#swatches b{padding:2px 4px;border-radius:4px;color:#0b1424}#answer{font-size:24px;color:var(--mint);font-weight:700;margin:10px 0}#outrow{display:flex;align-items:center;gap:17px}#final{display:grid;gap:2px;flex:none}#final span{display:grid;place-items:center;aspect-ratio:1;color:#101b2a;font-size:12px;font-weight:bold;border-radius:4px}#proof{font-size:14px;color:var(--grey);margin:8px 0}#outinfo{min-width:0;overflow-wrap:anywhere}#moves{display:block;margin-top:5px}#warning{color:#ffbc91}#queue{max-height:130px;overflow:auto}#board{margin-inline:auto}.chip{overflow-wrap:anywhere;max-width:100%}
+@media(max-width:840px){.io{grid-template-columns:1fr;gap:10px}#answer{font-size:21px}#outrow{flex-wrap:wrap}#outinfo{flex:1;min-width:135px}#final{max-width:100px}.inputs{grid-template-columns:1fr 110px}}
+</style>
+<main>
+<header><div><div class="tag">23CSE211 &nbsp; / &nbsp; Review 01 &nbsp; / &nbsp; Team 10</div><h1>Flood <span>Search Lab</span></h1></div>
+<nav><button id="bt">Backtracking</button><button id="bnb">Branch and bound</button></nav></header>
+<section class="io">
+<form id="entry">
+<div class="split"><h2>Input</h2><button type="button" id="example">Load sample</button></div>
+<div class="inputs"><label>Board <textarea id="grid" spellcheck="false" rows="4" autocomplete="off">YRRR
+BRYY
+YBRR
+RRRY</textarea></label>
+<div><label>Move limit <input type="number" id="limit" min="0" step="1" placeholder="Optional"></label>
+<button id="solve" type="submit">Run both</button></div></div>
+<small>One row per line or separate rows with /.</small>
+<div id="swatches"></div>
+</form>
+<article id="output" aria-live="polite">
+<div class="split"><h2>Output</h2><small id="dims"></small></div>
+<div id="answer"></div>
+<div id="outrow"><div id="final" aria-label="Final board"></div><div id="outinfo"><div class="tag" id="outlabel">Shortest path</div><strong id="moves"></strong><div id="proof"></div></div></div>
+</article>
+</section>
+<p id="warning" role="alert"></p>
+<div id="results">
+<div class="main">
+<article><div class="left"><div><div class="split"><h2>Board</h2><small id="cells"></small></div><div id="board"></div></div>
+<div><small>White borders mark cells connected to the top left through shared sides.</small><div class="tag" style="margin-top:14px">Current path</div><div id="path"></div>
+<div class="tag" id="formula"></div><strong id="cost"></strong></div></div>
+<dl class="metrics"><div><dt>Generated</dt><dd id="n"></dd></div><div><dt>Expanded</dt><dd id="x"></dd></div><div><dt>Best</dt><dd id="best"></dd></div></dl></article>
+<article><div class="split"><h2>State-space tree</h2><div class="legend" id="key"></div></div>
+<div id="tree"></div><div class="split"><div id="qlabel" class="tag"></div><small id="cuts"></small></div><div class="queue" id="queue"></div><small id="hint"></small></article>
+</div>
+<div class="note" aria-live="polite"><h2 id="action"></h2><p id="explain"></p></div>
+<div class="controls"><button id="reset">Reset</button><button id="prev">Back</button><button id="play">Play</button><button id="next">Next</button><button id="end">Finish</button><input id="step" type="range" min="0" value="0" aria-label="Search step"><span id="counter"></span><select id="speed" aria-label="Playback speed"><option value="2200">0.5×</option><option value="1100" selected>1×</option><option value="400">3×</option><option value="130">8×</option></select></div>
+<details open><summary>Compare search results</summary><div class="overflow"><table><thead><tr><th>Method</th><th>Generated</th><th>Expanded</th><th>Pruned</th><th>Minimum</th></tr></thead><tbody id="compare"></tbody></table></div><p id="result"></p><small>Generated counts the root and every child. Expanded counts only states whose children the solver generates. A return to a parent adds no node.</small></details>
+<details><summary>Why does pruning preserve the optimum?</summary>
+<p>Each edge chooses a colour touching the flooded component. A move with no growth can be removed because the next move can paint the same cells directly. Every shortest path therefore appears in this tree.</p>
+<p>Let g count moves used. Let h count distinct colours still outside, including separated islands of the current colour. One move absorbs at most one such colour. Any completion needs at least g + h moves in total.</p>
+<p>OPEN is a priority queue of live nodes. The solver expands the least bound first. Once a solution of length U is known, it can discard every subtree with g + h ≥ U. Ties may hide another optimum, which is fine when we need one shortest path.</p>
+<p>When OPEN empties, every alternative has been explored or safely discarded. Backtracking checks every growing path and keeps the shortest. Both methods return an optimum.</p></details>
+<details><summary>Time and space complexity</summary><p>N counts cells, D is maximum depth, M is peak OPEN size and T is the number of generated nodes for the selected method. With b choices per state at most, T ≤ 1 + b + … + b<sup>D</sup>.</p>
+<p>Backtracking takes O(NT) time and O(N(D + 1)) working space. Least-cost branch and bound takes O(T(N + log(M + 1))) time and O(NM) working space. These bounds exclude the stored replay. Both methods can take exponential time. Compare expansions on the same grid before drawing conclusions.</p></details>
+</div></main>
+<script>
+// Browser implementation of the two searches in flood.py. No network access.
+const order = 'BGYRPO';
+function readGrid(text) {
+  const board=text.trim().toUpperCase().split(/[\n/]/).map(row=>row.replace(/[\s,]/g,''));
+  if(!board[0] || board.some(r=>r.length!==board[0].length))
+    throw Error('Enter one nonempty row per line. All rows need the same number of cells.');
+  if(board.some(r=>/[^BGYRPO]/.test(r)))throw Error('Use only B, G, Y, R, P and O for colours.');
+  if(board.length>8 || board[0].length>8)throw Error('Use up to 8 rows and 8 columns for the browser demo.');
+  return board;
+}
+function component(board) {
+  const w=board[0].length, cells=board.join(''), inside=new Set([0]), edge=new Set(), outside=new Set();
+  for(const i of inside)for(const j of [i-w,i+w,i-1,i+1]){
+    if(j<0||j>=cells.length||Math.abs(i%w-j%w)+Math.abs(Math.floor(i/w)-Math.floor(j/w))!==1) continue;
+    if(cells[j]===cells[0])inside.add(j);
+    else edge.add(cells[j]);
+  }
+  for(let j=0;j<cells.length;j++)if(!inside.has(j))outside.add(cells[j]);
+  return {inside,options:[...order].filter(c=>edge.has(c)),h:outside.size};
+}
+function paint(board,inside,colour){
+  return board.map((row,i)=>[...row].map((x,j)=>inside.has(i*row.length+j)?colour:x).join(''));
+}
+function replay(board,path){
+  for(const c of path){
+    const r=component(board);
+    if(!r.options.includes(c))throw Error('Invalid move in result.');
+    board=paint(board,r.inside,c);
+  }
+  if(component(board).options.length)throw Error('The solution failed verification.');
+  return board;
+}
+function priority(a,b){return a.f-b.f || b.path.length-a.path.length || a.id-b.id}
+class OpenHeap {
+  constructor(){this.a=[]}
+  push(n){
+    const a=this.a;let i=a.length;a.push(n);
+    while(i>0){
+      const parent=(i-1)>>1;
+      if(priority(a[parent],n)<=0)break;
+      a[i]=a[parent];i=parent;
+    }
+    a[i]=n;
+  }
+  pop(){
+    const a=this.a, first=a[0],last=a.pop();
+    if(a.length){
+      let i=0;
+      while(i*2+1<a.length){
+        let j=i*2+1;
+        if(j+1<a.length && priority(a[j+1],a[j])<0)j++;
+        if(priority(last,a[j])<=0)break;
+        a[i]=a[j];i=j;
+      }
+      a[i]=last;
+    }
+    return first;
+  }
+}
+function search(board,method,limit=null,budget=60000){
+  const cap=Math.min(limit??Infinity,board.length*board[0].length-component(board).inside.size);
+  const result={path:null,nodes:0,expanded:0,cuts:0,solutions:0,peak:0,events:[],complete:true,truncated:false};
+  const live=new OpenHeap(), over=Symbol('budget');
+  function make(state,path){
+    if(result.nodes>=budget)throw over;
+    const {inside,options,h}=component(state);
+    return {board:state,path,inside,options,h,f:path.length+h,id:++result.nodes};
+  }
+  function emit(action,n,children=[]){
+    if(result.events.length>=700 || live.a.length>150){result.truncated=true;return}
+    if(result.truncated)return;
+    const e={action,path:n.path,board:n.board,options:n.options,count:n.inside.size,best:result.path,
+             nodes:result.nodes,expanded:result.expanded};
+    if(method==='bnb')Object.assign(e,{h:n.h,cuts:result.cuts,children,
+       queue:live.a.slice().sort(priority).map(v=>[v.path,v.f])});
+    result.events.push(e);
+  }
+  function goal(n){
+    result.solutions++;
+    if(result.path===null || n.path.length<result.path.length){result.path=n.path;emit('record',n)}
+    else emit('goal',n);
+  }
+  function bt(n){
+    result.peak=Math.max(result.peak,n.path.length+1);
+    if(!n.options.length)return goal(n);
+    if(n.path.length===cap)return emit('limit',n);
+    result.expanded++;emit('visit',n);
+    for(const colour of n.options){
+      bt(make(paint(n.board,n.inside,colour),n.path+colour));
+      emit('undo',n);
+    }
+  }
+  function bnb(root){
+    live.push(root);result.peak=1;emit('start',root);
+    while(live.a.length){
+      const n=live.pop(),upper=result.path===null?cap+1:result.path.length;
+      if(n.f>=upper){result.cuts++;emit('prune',n);continue}
+      if(!n.options.length){goal(n);continue}
+      result.expanded++;
+      const children=[];
+      for(const colour of n.options){
+        const child=make(paint(n.board,n.inside,colour),n.path+colour);
+        live.push(child);children.push(child.path);
+      }
+      result.peak=Math.max(result.peak,live.a.length);
+      emit('expand',n,children);
+    }
+  }
+  try{const root=make(board,'');if(method==='bt')bt(root);else bnb(root)}
+  catch(e){if(e!==over)throw e;result.complete=false;result.truncated=true}
+  if(result.path!==null)result.final=replay(board,result.path);
+  return result;
+}
+
+const $=id=>document.getElementById(id), colors={Y:'#ffd565',R:'#ff7879',B:'#67b5ff',G:'#65e0ad',P:'#be9bff',O:'#ffa563'}, names={Y:'Yellow',B:'Blue',R:'Red',G:'Green',P:'Purple',O:'Orange'};
+let mode='bnb', index=0, timer=null, events, layout, W,H;
+const name=p=>p||'Start', full=p=>[...p].map(c=>names[c]).join(' → ')||'Start';
+function arrange(){
+ const kids=new Map();layout=new Map();
+ for(const e of events)for(const p of [e.path,...(e.children||[])])if(!kids.has(p)){kids.set(p,[]);if(p)kids.get(p.slice(0,-1)).push(p)}
+ let next=0,deep=0;
+ function visit(p){
+  deep=Math.max(deep,p.length);
+  const xs=kids.get(p).map(visit), x=xs.length?(xs[0]+xs.at(-1))/2:next++;
+  layout.set(p,{x:54+104*x,y:30+62*p.length});return x;
+ }
+ visit('');W=next*104+4;H=61+62*deep;
+}
+function drawTree(e){
+ let statuses=new Map(), q=new Map(e.queue||[]);
+ for(const a of events.slice(0,index+1)){
+  if(a.action!=='undo')statuses.set(a.path,a.action);
+  for(const child of a.children||[])statuses.set(child,'live');
+ }
+ let edges='',nodes='';
+ for (const [p,s] of statuses){
+  const {x,y}=layout.get(p), chosen=e.best!=null&&e.best.startsWith(p), current=p===e.path,
+  edge=chosen?'#61ecd2':'#465d7d', col=s==='prune'?'#ff9a82':current?'#fff':chosen||q.has(p)?'#61ecd2':'#92a7c2';
+  if(p){const par=layout.get(p.slice(0,-1));edges+='<path d="M'+par.x+' '+par.y+' L'+x+' '+y+'" stroke="'+edge+'" stroke-width="2.3"/>'}
+  let bound=mode==='bnb'?(q.get(p)??costs.get(p)):null;
+  let text=name(p)+(bound!=null?' · '+bound:'');
+  nodes+='<g transform="translate('+x+','+y+')"><rect x="-48" y="-17" width="96" height="34" rx="9" fill="'+(current?'#315075':'#182841')+'" stroke="'+col+'" stroke-width="'+(current?2.8:1.4)+'"/><text y="5" text-anchor="middle" font-family="monospace" font-size="'+Math.min(15,136/text.length)+'" font-weight="bold" fill="'+col+'">'+text+'</text>'+(s==='prune'?'<path d="M-43 12 L43 -12" stroke="#ff9a82" stroke-width="2.2"/>':'')+'</g>'
+ }
+ const el=$('tree'),w=Math.max(W,Math.min(el.clientWidth,700));
+ el.innerHTML='<svg role="img" aria-label="Search paths and node status" width="'+w+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'">'+edges+nodes+'</svg>';
+ if(mode==='bnb' && W<=420 && el.clientWidth<W){
+  el.firstChild.setAttribute('width',el.clientWidth);
+  el.firstChild.setAttribute('height',Math.ceil(H*el.clientWidth/W));return;
+ }
+ let xy=layout.get(e.path),xx=xy.x+(w-W)/2;
+ if(xx-50<el.scrollLeft||xx+50>el.scrollLeft+el.clientWidth)el.scrollLeft=xx-el.clientWidth/2;
+ if(xy.y-24<el.scrollTop||xy.y+24>el.scrollTop+el.clientHeight)el.scrollTop=xy.y-el.clientHeight/2;
+}
+function drawBoard(e){
+ let rows=e.board,w=rows[0].length,s=rows.join(''),seen=new Set([0]);
+ for(const i of seen)for(const j of [i-w,i+w,i-1,i+1])
+ if(j>=0&&j<s.length&&Math.abs(i%w-j%w)+Math.abs(Math.floor(i/w)-Math.floor(j/w))===1&&s[i]===s[j])seen.add(j);
+ const board=$('board');board.style.width=Math.min(100,100*w/rows.length)+'%';board.style.gap=w>5?'2px':'5px';board.style.gridTemplateColumns='repeat('+w+',1fr)';
+ if(board.children.length!==s.length)board.innerHTML='<div></div>'.repeat(s.length);
+ [...s].forEach((c,i)=>{let d=board.children[i];d.className='cell'+(seen.has(i)?' active':'');d.style.backgroundColor=colors[c];d.textContent=c});
+ $('cells').textContent=e.count+' / '+s.length;
+}
+function show(i){
+ index=Math.min(events.length-1,Math.max(0,i));let e=events[index],b=mode==='bnb',p=e.path,d=p.length,f=d+e.h,U=e.best?.length;
+ drawBoard(e);drawTree(e);
+ $('path').textContent=full(p);$('formula').textContent=b?'g + h = lower bound':'Depth • next choices';
+ $('cost').textContent=b?d+' + '+e.h+' = '+f:d+'  •  '+(e.options.map(c=>names[c]).join(', ')||'Solved');
+ $('n').textContent=e.nodes;$('x').textContent=e.expanded;$('best').textContent=U??'—';
+ $('cuts').textContent=b?e.cuts+' pruned':'Depth '+d;
+ let chips=b?e.queue.map(([path,c])=>name(path)+' · '+c):Array.from({length:d+1},(_,k)=>name(p.slice(0,d-k)));
+ $('queue').innerHTML=chips.map(s=>'<span class="chip">'+s+'</span>').join('')||'Empty';
+ const notes={
+ start:['Start with one live node','OPEN contains the original board. Each label shows its path and the smallest possible total cost allowed by the bound.'],
+ expand:['Expand '+name(p)+'  ·  E-node', 'Remove the minimum from OPEN. Add '+(e.children||[]).join(' and ')+'. The first entry in the updated queue will be considered next.'],
+ record:['A solution in '+d+' moves',full(p)+'. Save this as the best path so far.'],
+ limit:['Move limit reached','The board is unfinished. Return to the parent and check other choices.'],
+ prune:['Prune '+name(p), U==null?'The lower bound of '+f+' exceeds the move limit of '+cap+'.':d+' moves used + '+e.h+' colours outside = '+f+'. This branch cannot beat '+U+' moves. Skip its descendants.'],
+ visit:[d?'Try '+names[p.at(-1)]:'Start at the top left','Explore each colour touching the flood. Return to this board after each recursive call.'],
+ goal:['Another solution in '+d+' moves','The best path already uses '+U+' moves. Keep it and return.'],
+ undo:['Backtrack to '+name(p),'Restore the parent board. Try the next unused colour, or return again if every choice has been checked.']
+ };
+ let [a,t]=notes[e.action];if(index===events.length-1){if(data[mode].truncated){a+='  ·  End of displayed trace';t='See the output above for the search status.'}else{a+='  ·  Search complete';t+=' '+(b?'OPEN is empty.':'All permitted paths checked.')+(U==null?' No solution within the limit.':' Minimum = '+U+'.')}}
+ $('action').textContent=a;$('explain').textContent=t;$('step').value=index;$('counter').textContent=(index+1)+' / '+events.length;
+ $('prev').disabled=index===0;$('next').disabled=index===events.length-1;
+ if(index===events.length-1)stop();
+}
+let costs;
+function choose(m){
+ stop();mode=m;events=data[m].events;arrange();costs=new Map(events.map(e=>[e.path,e.path.length+e.h]));
+ for(const k of ['bt','bnb']){$(k).className=k===m?'on':'';$(k).setAttribute('aria-pressed',k===m)}
+ $('step').max=events.length-1;
+ $('qlabel').textContent=m==='bnb'?'OPEN after action • smallest f first':'Recursion stack • current call first';
+ $('hint').textContent=m==='bnb'?'Ties favour deeper paths, then earlier insertion. Crossed nodes are dead.':'Each letter records one colour choice. Returning removes the latest choice.';
+ $('key').innerHTML=m==='bnb'?'White = current <b>Live / best path</b> <em>Pruned</em>':'White = current <b>Best path</b>';
+ output();show(0);$('play').disabled=events.length===1
+}
+function stop(){clearInterval(timer);timer=null;$('play').textContent='Play'}
+function play(){if(timer){stop();return}if(index===events.length-1)show(0);$('play').textContent='Pause';timer=setInterval(()=>show(index+1),Number($('speed').value))}
+for (const k of ['bt','bnb'])$(k).onclick=()=>choose(k);
+$('play').onclick=play;$('speed').onchange=()=>{if(timer){stop();play()}};
+for(const [key,fn] of Object.entries({prev:()=>index-1,next:()=>index+1,reset:()=>0,end:()=>events.length-1}))$(key).onclick=()=>{stop();show(fn())};
+$('step').oninput=e=>{stop();show(Number(e.target.value))};
+const sample=$('grid').defaultValue;
+let board,cap,data;
+$('swatches').innerHTML=[...order].map(c=>'<span><b style="background:'+colors[c]+'">'+c+'</b> '+names[c]+'</span>').join(' ');
+function output(){
+ const r=data[mode],other=data[mode==='bt'?'bnb':'bt'];
+ $('dims').textContent=board.length+' × '+board[0].length+'   /   '+(cap===null?'No move limit':'Limit '+cap);
+ $('answer').textContent=!r.complete?'Search incomplete':r.path===null?'No solution within the limit':r.path.length===0?'Already solved · 0 moves':r.path.length+' minimum move'+(r.path.length===1?'':'s');
+ $('final').replaceChildren();$('final').hidden=true;
+ $('outlabel').textContent='Shortest path';
+ if(r.complete && r.path!==null){
+  $('moves').textContent=r.path?full(r.path):'No moves needed';
+  $('final').hidden=false;
+  $('final').style.gridTemplateColumns='repeat('+board[0].length+', 1fr)';
+  $('final').style.width=Math.min(126,126*board[0].length/board.length,board[0].length*45)+'px';
+  for(const c of r.final.join('')){
+   const cell=document.createElement('span');cell.textContent=c;cell.style.background=colors[c];$('final').append(cell);
+  }
+  $('outlabel').textContent='Final board  /  '+(r.path||'Start');
+  $('proof').textContent='Verified by replay. '+(other.complete?'Both searches agree on the minimum.':'The other search reached its node budget.');
+ }else{
+  $('outlabel').textContent=r.complete?'Move limit reached':'60,000-node budget reached';
+  $('moves').textContent=r.complete?'Increase the limit or leave it blank.':'Try a smaller board or a lower limit.';
+  $('proof').textContent=!r.complete && other.complete?'Select the other method for its completed result.':'';
+ }
+ $('proof').textContent+='  '+r.nodes.toLocaleString('en-US')+' generated · '+r.expanded.toLocaleString('en-US')+' expanded.';
+ $('proof').textContent+=r.truncated?' Only the first '+r.events.length+' events are shown below.':'';
+}
+function dirty(msg){
+ stop();$('warning').textContent=msg;$('results').hidden=true;$('output').hidden=true;
+}
+function run(){
+ stop();
+ try{
+  const input=readGrid($('grid').value),limitText=$('limit').value.trim();
+  if($('limit').validity.badInput || (limitText && (!/^\d+$/.test(limitText)||!Number.isSafeInteger(Number(limitText)))))throw Error('The move limit must be a non-negative whole number.');
+  cap=limitText?Number(limitText):null;board=input;
+  data={bnb:search(board,'bnb',cap),bt:search(board,'bt',cap)};
+  if(data.bt.complete && data.bnb.complete && data.bt.path?.length!==data.bnb.path?.length)throw Error('The searches disagree. Please check this board.');
+  $('compare').replaceChildren();
+  for(const k of ['bt','bnb']){
+    const r=data[k];
+    const fields=[$(k).textContent,r.nodes,r.expanded,r.cuts,!r.complete?'Incomplete':r.path===null?'No solution':r.path.length];
+    const row=document.createElement('tr');
+    for(const v of fields){const td=document.createElement('td');td.textContent=v;row.append(td)}
+    $('compare').append(row);
+  }
+  const win=[data.bnb,data.bt].find(r=>r.complete);
+  $('result').textContent=!win?'No minimum certified.':win.path===null?'No solution within the limit.':win.path?'One shortest path  ·  '+full(win.path):'Already solved.';
+  $('results').hidden=false;$('output').hidden=false;$('warning').textContent='';
+  choose(data[mode].complete?mode:(mode==='bt'?'bnb':'bt'));
+ }catch(err){dirty(err.message)}
+}
+$('entry').noValidate=true;
+$('entry').onsubmit=e=>{e.preventDefault();run()};
+$('entry').oninput=()=>dirty('Input changed. Select Run both to calculate the new result.');
+$('example').onclick=()=>{$('grid').value=sample;$('limit').value='';mode='bnb';run()};
+window.addEventListener('resize',()=>{if(events&&!$('results').hidden)drawTree(events[index])});
+run();
+</script></html>

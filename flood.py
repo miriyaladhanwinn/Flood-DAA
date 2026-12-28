@@ -1,0 +1,213 @@
+"""Team 10 | 23CSE211 | Two exact searches on a four-neighbour colour grid."""
+from dataclasses import dataclass, field
+from argparse import ArgumentParser
+
+ORDER = "BGYRPO"
+NAMES = dict(zip(ORDER, ("Blue", "Green", "Yellow", "Red", "Purple", "Orange")))
+DEMO = "YRRR/BRYY/YBRR/RRRY"
+
+
+def parse(text):
+    rows = tuple(text.strip().upper().split("/"))
+    if not rows[0] or any(len(row) != len(rows[0]) for row in rows):
+        raise ValueError("Enter equal-length rows separated by /.")
+    if set("".join(rows)) - set(ORDER):
+        raise ValueError("Use only B G Y R P O.")
+    return rows
+
+
+def region(board):
+    """Return the cells connected to (0,0) and the colours touching them."""
+    inside = {(0, 0)}
+    stack = [(0, 0)]
+    border = set()
+    while stack:
+        i, j = stack.pop()
+        for r, c in ((i-1, j), (i+1, j), (i, j-1), (i, j+1)):
+            if not (0 <= r < len(board) and 0 <= c < len(board[0])):
+                continue
+            if board[r][c] != board[0][0]:
+                border.add(board[r][c])
+            elif (r, c) not in inside:
+                inside.add((r, c))
+                stack.append((r, c))
+    return inside, [x for x in ORDER if x in border]
+
+
+def paint(board, cells, colour):
+    """New immutable rows keep the parent's grid intact for undo."""
+    return tuple("".join(colour if (r, c) in cells else x
+                         for c, x in enumerate(row)) for r, row in enumerate(board))
+
+
+def lower_bound(board, cells):
+    # Include islands of the current colour if they are outside the region.
+    return len({x for r, row in enumerate(board) for c, x in enumerate(row)
+                if (r, c) not in cells})
+
+
+def replay(board, path):
+    for colour in path:
+        cells, options = region(board)
+        if colour not in options:
+            raise ValueError("This path contains a non-growing move.")
+        board = paint(board, cells, colour)
+    return board
+
+
+@dataclass
+class Result:
+    path: str | None = None
+    nodes: int = 0
+    expanded: int = 0
+    cuts: int = 0
+    solutions: int = 0
+    peak: int = 0
+    events: list = field(default_factory=list)
+
+
+def backtracking(board, cap, result, trace, budget):
+    """Explore every growing path up to the cap. No cost-based pruning."""
+    def visit(state, path):
+        result.nodes += 1
+        if result.nodes > budget:
+            raise RuntimeError("Node budget reached. Reduce the board or move cap.")
+        cells, options = region(state)
+        result.peak = max(result.peak, len(path) + 1)
+
+        def log(action):
+            if trace:
+                result.events.append(dict(action=action, path=path, board=state,
+                    count=len(cells), options=options, best=result.path,
+                    nodes=result.nodes, expanded=result.expanded))
+
+        if not options:
+            result.solutions += 1
+            if result.path is None or len(path) < len(result.path):
+                result.path = path
+                log("record")
+            else:
+                log("goal")
+            return
+        if len(path) == cap:
+            log("limit")
+            return
+        result.expanded += 1
+        log("visit")
+        for colour in options:
+            child = paint(state, cells, colour)
+            visit(child, path + colour)
+            log("undo")  # immutable state and path restore the parent on return
+
+    visit(board, "")
+
+
+def branch_and_bound(board, cap, result, trace, budget):
+    """Least-cost search. OPEN entries are ordered by (g+h, -g, creation ID)."""
+    from heapq import heappush, heappop
+    live = []
+
+    def upper():
+        return cap + 1 if result.path is None else len(result.path)
+
+    def insert(state, path):
+        result.nodes += 1
+        if result.nodes > budget:
+            raise RuntimeError("Node budget reached. Reduce the board or move cap.")
+        cells, options = region(state)
+        g = len(path)
+        h = lower_bound(state, cells)
+        heappush(live, (g+h, -g, result.nodes, path, state, cells, options))
+        result.peak = max(result.peak, len(live))
+
+    def log(action, node, children):
+        if trace:
+            f, _, _, path, state, cells, options = node
+            result.events.append(dict(action=action, path=path, board=state,
+                count=len(cells), options=options, h=f-len(path), best=result.path,
+                nodes=result.nodes, cuts=result.cuts, expanded=result.expanded,
+                children=children, queue=[(x[3], x[0]) for x in sorted(live)]))
+
+    insert(board, "")
+    if trace:
+        log("start", live[0], [])
+    while live:
+        # Pop one at a time so the review can show each dead node.
+        node = heappop(live)
+        f, _, _, path, state, cells, options = node
+        if f >= upper():
+            result.cuts += 1
+            log("prune", node, [])
+        elif not options:
+            result.path = path
+            result.solutions += 1
+            log("record", node, [])
+        else:
+            result.expanded += 1
+            children = []
+            for colour in options:
+                insert(paint(state, cells, colour), path + colour)
+                children.append(path + colour)
+            log("expand", node, children)
+
+
+def solve(board, method="bnb", limit=None, *, trace=False, budget=500000):
+    """Find one shortest path, optionally within a move cap. No partial answers."""
+    if method not in ("bt", "bnb") or (limit is not None and limit < 0):
+        raise ValueError("Use bt or bnb and a non-negative move limit.")
+    result = Result()
+    n = len(board) * len(board[0])
+    cap = n - len(region(board)[0])
+    if limit is not None:
+        cap = min(cap, limit)
+    search = backtracking if method == "bt" else branch_and_bound
+    search(board, cap, result, trace, budget)
+    return result
+
+
+if __name__ == "__main__":
+    cli = ArgumentParser(description=__doc__)
+    cli.add_argument("grid", nargs="?", default=DEMO, help="rows separated by /")
+    cli.add_argument("--limit", type=int, help="optional puzzle move cap")
+    cli.add_argument("--method", choices=["bt", "bnb", "both"], default="both")
+    cli.add_argument("--budget", type=int, default=500000, help="max calls per method")
+    cli.add_argument("--trace", action="store_true")
+    cli.add_argument("--interactive", "-i", action="store_true", help="enter rows at the keyboard")
+    args = cli.parse_args()
+    try:
+        if args.interactive:
+            print("Use B Blue, G Green, Y Yellow, R Red, P Purple, O Orange.")
+            rows = int(input("Number of rows: "))
+            cols = int(input("Number of columns: "))
+            if rows < 1 or cols < 1:
+                raise ValueError("Rows and columns must be positive.")
+            lines = []
+            for i in range(rows):
+                row = "".join(input(f"Row {i+1}: ").upper().split())
+                if len(row) != cols or set(row) - set(ORDER):
+                    raise ValueError(f"Enter {cols} colour letters per row.")
+                lines.append(row)
+            args.grid = "/".join(lines)
+            cap = input("Move limit (Enter for no limit): ").strip()
+            if cap:
+                args.limit = int(cap)
+        grid = parse(args.grid)
+        print("Input board")
+        print(*grid, sep="\n")
+        for key in (["bt", "bnb"] if args.method == "both" else [args.method]):
+            title = "Backtracking" if key == "bt" else "Branch and bound"
+            ans = solve(grid, key, args.limit, trace=args.trace, budget=args.budget)
+            print(f"\n{title} | {ans.nodes} generated | {ans.expanded} expanded | {ans.cuts} bound cuts")
+            if args.trace:
+                for event in ans.events:
+                    print(event["action"].ljust(8), event["path"] or "start",
+                          " best", event["best"], " OPEN", event.get("queue","-"))
+            if ans.path is None:
+                print("No solution within the move limit.")
+            else:
+                print("Minimum moves", len(ans.path), " | ", " -> ".join(NAMES[c] for c in ans.path))
+                final = replay(grid, ans.path)
+                assert not region(final)[1]
+                print("Final board", *final, sep="\n")
+    except (ValueError, RuntimeError) as err:
+        cli.error(str(err))

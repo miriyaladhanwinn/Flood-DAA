@@ -1,0 +1,22 @@
+Use B Blue, G Green, Y Yellow, R Red, P Purple, O Orange.
+Number of rows: Number of columns: Row 1: Row 2: Row 3: Row 4: Move limit (Enter for no limit): Input board
+YRRR
+BRYY
+YBRR
+RRRY
+
+Backtracking | 46 generated | 32 expanded | 0 bound cuts
+Minimum moves 4  |  Red -> Blue -> Red -> Yellow
+Final board
+YYYY
+YYYY
+YYYY
+YYYY
+
+Branch and bound | 10 generated | 5 expanded | 4 bound cuts
+Minimum moves 4  |  Red -> Blue -> Red -> Yellow
+Final board
+YYYY
+YYYY
+YYYY
+YYYY

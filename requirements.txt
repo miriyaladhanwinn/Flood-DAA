@@ -1,0 +1,2 @@
+# Optional, only to re-render review.py
+manim==0.19.2

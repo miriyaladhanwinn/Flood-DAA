@@ -1,0 +1,79 @@
+"""Run with python -m unittest -v. Only the standard library is needed."""
+import unittest
+from itertools import product
+from flood import parse, region, paint, solve, replay, DEMO, lower_bound
+
+
+class TestFlood(unittest.TestCase):
+    def test_demo(self):
+        board = parse(DEMO)
+        a, b = [solve(board,k,trace=True) for k in ("bt","bnb")]
+        self.assertEqual((a.path,b.path), ("RBRY","RBRY"))
+        self.assertEqual((a.nodes,a.expanded,a.solutions), (46,32,14))
+        self.assertEqual((b.nodes,b.expanded,b.cuts,b.peak), (10,5,4,5))
+        self.assertEqual(a.events[6]["board"],a.events[4]["board"])
+        self.assertEqual(b.events[1]["queue"], [("B",4),("R",4)])
+        for before, after in zip(b.events,b.events[1:]):
+            self.assertEqual(before["queue"][0],(after["path"],len(after["path"])+after["h"]))
+        self.assertEqual(b.events[-1]["queue"],[])
+        self.assertEqual(replay(board,a.path), ("YYYY",)*4)
+
+    def test_islands_and_diagonals(self):
+        grid=parse("RB/BR")
+        cells, options=region(grid)
+        self.assertEqual(cells,{(0,0)})
+        self.assertEqual(options,["B"])
+        self.assertEqual(lower_bound(grid,cells),2)
+        self.assertEqual(paint(grid,cells,"B"),("BB","BR"))
+        self.assertEqual(grid,("RB","BR"))
+        self.assertEqual(solve(grid).path,"BR")
+
+    def test_already_solved(self):
+        for method in ("bt","bnb"):
+            self.assertEqual(solve(parse("GGG/GGG"),method,0).path,"")
+
+    def test_move_limit(self):
+        for method in ("bt","bnb"):
+            self.assertIsNone(solve(parse(DEMO),method,3).path)
+            self.assertEqual(solve(parse(DEMO),method,4).path,"RBRY")
+
+    def test_validation_and_budget(self):
+        for s in ("","RR/B","A","/","RB/"):
+            with self.assertRaises(ValueError):
+                parse(s)
+        for method in ("bt","bnb"):
+            with self.assertRaises(RuntimeError):
+                solve(parse(DEMO),method,budget=2)
+        with self.assertRaises(ValueError):
+            solve(parse(DEMO),limit=-1)
+
+    def test_all_729_small_grids(self):
+        # An independent oracle attempts every colour string, even non-growing ones.
+        # It finds connected cells by repeated whole-grid scans.
+        def step(s,new):
+            marked={0}
+            for _ in range(6):
+                for j in range(6):
+                    if s[j]==s[0] and any(abs(j//3-k//3)+abs(j%3-k%3)==1 for k in marked):
+                        marked.add(j)
+            return "".join(new if i in marked else x for i,x in enumerate(s))
+
+        def works(s,path):
+            for c in path:
+                s=step(s,c)
+            return len(set(s))==1
+
+        for letters in product("RBG",repeat=6):
+            s="".join(letters)
+            grid=parse(s[:3]+"/"+s[3:])
+            a=solve(grid,"bt")
+            b=solve(grid,"bnb")
+            self.assertTrue(works(s,a.path) and works(s,b.path))
+            self.assertEqual(len(a.path),len(b.path))
+            self.assertLessEqual(lower_bound(grid,region(grid)[0]),len(a.path))
+            for d in range(len(a.path)):
+                self.assertFalse(any(works(s,p) for p in product("RBG",repeat=d)))
+
+
+if __name__=="__main__":
+    unittest.main()
