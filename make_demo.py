@@ -18,5 +18,7 @@ if __name__ == "__main__":
     html = (source/"lab.html.in").read_text(encoding="utf-8")
     js = (source/"solver.js").read_text(encoding="utf-8")
     html = html.replace("/*SOLVER*/", js).replace("INITIAL_GRID","\n".join(board))
+    for marker, filename in [("/*STYLE*/", "lab.css"), ("/*VIEW*/", "viewer.js")]:
+        html = html.replace(marker, (source / filename).read_text(encoding="utf-8"))
     Path(args.out).write_text(html,encoding="utf-8")
     print("Open",args.out,"in a browser.")

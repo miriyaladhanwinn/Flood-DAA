@@ -1,81 +1,72 @@
-# Flood | Backtracking and least-cost branch and bound
+# Flood | Review 1
 
-23CSE211 • CSE-G • Team 10  
+**23CSE211 · Design and Analysis of Algorithms · CSE-G · Team 10**
 
-## Present with no setup
+How many moves does it take to turn the whole board one colour? This project solves the puzzle using backtracking and least-cost branch and bound. A switch lets you measure how much work a simple depth cut saves in backtracking.
 
-Extract the ZIP first. Open **FloodInputOutput.html** in a browser. It works offline. The browser computes both searches on your own board and displays the verified final grid, path and move count. Play **FloodReview.mp4** for a silent, captioned Manim walkthrough. **FloodReview.pdf** is the four-page explanation and viva guide.
+## Start the offline demo
 
-### Give the input and show the output
+Extract the ZIP and open **[FloodInputOutput.html](FloodInputOutput.html)** in a browser. The HTML file works on its own. It needs no server, packages or internet connection.
 
-Enter one row per line, or separate rows with a slash. The browser infers the dimensions. Leave **Move limit** blank, then press **Run both**. The Output panel shows the chosen algorithm’s final answer immediately. The board below shows the current step of the search, so it starts at the input. Press **Play** or **Next** to follow it. Use the two method buttons to compare results.
+| View | What to try |
+| --- | --- |
+| Explore | Select an algorithm, step through the tree or use the event shortcuts. Select a visited miniature board to return to its step. Pending nodes point to the step that created them. |
+| Play | Race the solver on identical boards. Choose a bordering colour, request a hint, undo or redo, and send your current position to Explore. |
+| Compare | Inspect the three runs, replay one shortest route, and export the measurements as CSV. |
+| Viva | Answer 12 questions before revealing the explanations. The starting choices, depth limit and lower bound reflect the current input. |
 
-| Board input | Limit | Expected output |
-| --- | --- | --- |
-| YRRR/BRYY/YBRR/RRRY | blank | 4 moves, Red → Blue → Red → Yellow, all cells Yellow |
-| YRRR/BRYY/YBRR/RRRY | 3 | No solution within the limit |
-| RB/BR | 2 | 2 moves, Blue → Red, all cells Red |
-| GGG/GGG | 0 | Already solved, 0 moves |
+**Edit board** accepts one row per line or rows separated by a slash. Use B for blue, G for green, Y for yellow, R for red, P for purple and O for orange. Leave the move limit empty for unrestricted play. All three runs use the same starting board and limit.
 
-In the terminal, type `python flood.py -i`. Enter 4 for rows, 4 for columns, then YRRR, BRYY, YBRR and RRRY on separate lines. Press Enter to leave the limit blank. The program prints both answers and both final grids. The file `sample_input.txt` supplies those same lines for a repeatable test.
+## Two-minute demonstration
 
-### Walk through the 4 × 4 sample
+1. Choose **Review board** and **Backtracking**. Jump to **First solution** at step 6. The path BYBRY uses five moves. **First undo** restores the parent. **Best found** at step 63 reaches RBRY in four. Use **Full tree** to inspect every explored branch.
+2. Switch to **Pruned BT**. The colour order stays the same. Each unfinished path that has already used the best known length can stop.
+3. Select **Branch & bound**. At step 3, OPEN contains R with bound 4 and BY and BR with bound 5. At step 7, RBRY sets the best length to four. **First cut** shows why RBY cannot improve it.
+4. In **Compare**, replay Red → Blue → Red → Yellow. The flooded region grows from 1 to 5, 7, 12 and finally 16 cells. In **Play**, try starting with Blue.
+5. Choose **Tight limit** to prove that three moves are insufficient. Then try a new grid from the audience.
 
-1. Select **Backtracking**. Step 6 reaches the first solution in five moves. Steps 7–10 return to an earlier board and try another colour. Step 63 finds a four-move solution. Finish checks every other growing path.
-2. Select **Branch and bound**. At step 3, the path B has children BY and BR with bound 5. The next live node is R because its bound is only 4.
-3. Pause at step 7. The goal RBRY has cost 4. At step 8, RBY has already used 3 moves, with two colours still outside. No completion can use fewer than 5 moves. All four remaining candidates are safely pruned.
-4. Open the comparison and correctness sections. The result is specific to the supplied grid. Both methods have exponential worst-case time.
+| Search on YRRR/BRYY/YBRR/RRRY | Generated | Expanded | Bound cuts | Peak frames or OPEN entries | Minimum |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Backtracking | 46 | 32 | 0 | 7 | 4 |
+| Backtracking with depth pruning | 37 | 23 | 8 | 6 | 4 |
+| Least-cost branch and bound | 10 | 5 | 4 | 5 | 4 |
 
-The tree follows the current node. On a narrow display, scroll within a large tree to inspect earlier branches. The comparison always reports the full run. The counters above show progress so far.
+These are counts for one board. Timing depends on the machine, browser and trace recording. The [review guide](REVIEW.md) gives the state mapping, proofs, pseudocode, complexity, test cases and individual evidence checklist.
 
-## Run both solvers
+## Python terminal
 
-Use Python 3.10 or newer in this directory. The solver, tests and HTML generator use only the standard library. On Windows you can replace `python` with `py`.
+Python 3.10 or later is sufficient for the solver and unit tests. On Windows, use `py` in place of `python` if needed.
 
 ```sh
 python flood.py -i
-python flood.py
+python flood.py YRRR/BRYY/YBRR/RRRY --method all
 python flood.py YRRR/BRYY/YBRR/RRRY --method bnb --trace
 python flood.py YRRR/BRYY/YBRR/RRRY --limit 3
-python flood.py RBG/GGY/BBY --method bt
+python flood.py RB/BR --method fast
 python -m unittest -v
-python make_demo.py RBG/GGY/BBY --out MyBoard.html
 ```
 
-Enter equal-length rows separated by a slash. Use B for blue, G for green, Y for yellow, R for red, P for purple and O for orange. The fixed order B, G, Y, R, P, O makes the trace reproducible. The solver can handle a rectangular board and an optional maximum move count. It searches for one shortest solution. An already uniform board takes zero moves.
+The default command runs plain backtracking and branch and bound. The method names are `bt`, `fast` (depth-pruned backtracking), `bnb`, `both` and `all`. See [sample input](sample_input.txt) and [expected output](sample_output.txt).
 
-Use small boards for live demonstrations. The two methods enumerate paths and can exhaust time or memory on large inputs. The CLI stops after 500,000 generated nodes per method by default. Use `--budget` to change the cap. The browser accepts up to 8 × 8 cells and runs each method with a 60,000-node budget. For larger searches, the interactive trace stops at 700 events or when OPEN exceeds 150 entries. The solver continues to compute the answer within its node budget. A shortened trace is labelled separately from an incomplete search. A budget error means the search is incomplete. A completed “No solution within the move limit” proves infeasibility at that limit. The example video and report are designed specifically for the supplied 4 × 4 board.
+## Verification and limits
 
-## Re-render the video
+- [Python tests](test_flood.py) check all 729 three-colour 2 × 3 grids against a separate connectivity routine and every shorter colour sequence. They also check limits, pruning, restoration and OPEN order.
+- Run `python check_browser.py` with Node.js 18+ installed to compare Python and JavaScript on 8,808 runs, including event order and queue snapshots.
+- Browser boards are limited to 8 × 8, with 60,000 generated nodes per run. The trace stops after 700 events or if OPEN exceeds 150 entries. Search continues within the node budget. **Trace end** indicates a partial visualization. **Search incomplete** means the solver cannot certify the answer within its budget.
+- The terminal defaults to 500,000 generated nodes per run. Adjust with `--budget`. Use small boards for a live presentation. Python recursion depth and available memory also limit large searches.
 
-The MP4 is ready to play. To edit the animation, use Manim Community in an environment with Cairo and Pango. The tested Manim version was 0.19.2. Python 3.12 is a suitable choice. Follow the [Manim installation guide](https://docs.manim.community/en/stable/installation.html) for system dependencies. From this folder run
+## Files and reproduction
 
-```sh
-python -m pip install -r requirements.txt
-python -m manim -qm --fps 20 review.py FloodReview
-```
+| File | Purpose |
+| --- | --- |
+| [flood.py](flood.py) | Python search, puzzle rules, replay and CLI |
+| [solver.js](solver.js) · [viewer.js](viewer.js) | Browser search and interactive controls |
+| [lab.html.in](lab.html.in) · [lab.css](lab.css) | Interface and layout |
+| [make_demo.py](make_demo.py) | Run `python make_demo.py` after editing the web sources to rebuild the single-file demo |
+| [FloodReview.pdf](FloodReview.pdf) · [FloodReview.mp4](FloodReview.mp4) | Four-page explanation and captioned Manim walkthrough of the two original searches on the review board |
 
-The output is under `media/videos/review/`. The scene uses `labels.py` for vector lettering with Cairo, so it needs no LaTeX. DejaVu Sans is preferred. A substitute font may change spacing. The narration and diagram positions are tailored to this example. Type a different board directly into the HTML page to recalculate the trace.
+To render the optional video again, install Manim Community with Cairo and Pango using the version in [requirements.txt](requirements.txt). Run `python -m manim -qm --fps 20 review.py FloodReview`. The animation uses [labels.py](labels.py) for lettering. The narration and layout are specific to the review board.
 
-## How the implementation works
+## Authorship
 
-- `flood.py` contains board handling and the two search functions. A stack finds the top-left component. It is a helper for applying a move. Each recursive branch or heap item owns its board, so returning restores the parent automatically.
-- `backtracking` visits all growing paths, saving the shortest goal without using it to prune. A move cap, if supplied, stops deeper recursion.
-- `branch_and_bound` uses a min-heap for OPEN. Each key starts with the lower bound, then negative depth, then a unique insertion number. The sorted OPEN lists are produced only for display. The selected live node becomes the E-node when expanded. Fully expanded and pruned nodes are dead. Once a goal is removed, remaining entries are checked one by one to illustrate pruning.
-- `test_flood.py` checks the example, queue order, restoration, move caps, connected regions, input errors and all 729 three-colour assignments on a 2 × 3 board. Its independent test checks every shorter colour string using a separate implementation of connectivity.
-- `make_demo.py` bundles the browser implementation in `solver.js` with `lab.html.in`. Run `python make_demo.py` to regenerate the supplied HTML. All board labels, event counts and queue snapshots are local. The JavaScript and Python solvers were cross-checked on all 729 three-colour 2 × 3 boards with no limit and with limits of 0, 2 and 4.
-
-## Reference analysis
-
-[Simon Tatham’s Flood instructions](https://www.chiark.greenend.org.uk/~sgtatham/puzzles/doc/flood.html) define the four-neighbour fill and the move limit. The [online puzzle](https://www.chiark.greenend.org.uk/~sgtatham/puzzles/js/flood.html) provides the reference behaviour. The review uses an original board, a separate educational viewer and an exact search objective. The online puzzle’s suggested move limit is not assumed optimal.
-
-| Reference inspected | Relevant idea | Use in this project |
-| --- | --- | --- |
-| [Tents-DAA solver utilities](https://github.com/prudhvimanvith/Tents-DAA/blob/f18e33e6bed215e72c35587f1efabf543d193d0e/solver_utils.py) | A recursive choice is discarded if the remaining cells cannot meet the target. | A safe lower bound rules out colour paths that cannot improve the best length. |
-| [Dominosa solver](https://github.com/ojasJO/Dominosa/blob/b8ddee09f51a69eabef85a6743086841acb993d6/solver.py) | The solver applies tentative choices, checks feasibility, undoes changes and counts visited candidates. | Immutable child boards make undo explicit in the trace. Generated and expanded states are counted separately. |
-
-The code here was written for Flood. Only backtracking and least-cost branch and bound are included as solvers.
-
-## Reproducibility and authorship
-
-This initial educational implementation, its documentation and animation were prepared with AI assistance. Review and explain the algorithms independently. Record subsequent changes under the account of the person who actually made them.
+The implementation, documentation and animation were prepared with AI assistance. Each team member should identify and explain their own changes using the [repository history](https://github.com/miriyaladhanwinn/Flood-DAA/commits/main/).

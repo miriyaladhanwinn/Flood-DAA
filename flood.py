@@ -66,8 +66,8 @@ class Result:
     events: list = field(default_factory=list)
 
 
-def backtracking(board, cap, result, trace, budget):
-    """Explore every growing path up to the cap. No cost-based pruning."""
+def backtracking(board, cap, result, trace, budget, *, prune=False):
+    """DFS on growing moves. Optionally stop at the shortest known length."""
     def visit(state, path):
         result.nodes += 1
         if result.nodes > budget:
@@ -79,7 +79,7 @@ def backtracking(board, cap, result, trace, budget):
             if trace:
                 result.events.append(dict(action=action, path=path, board=state,
                     count=len(cells), options=options, best=result.path,
-                    nodes=result.nodes, expanded=result.expanded))
+                    nodes=result.nodes, expanded=result.expanded, cuts=result.cuts))
 
         if not options:
             result.solutions += 1
@@ -88,6 +88,11 @@ def backtracking(board, cap, result, trace, budget):
                 log("record")
             else:
                 log("goal")
+            return
+        if prune and result.path is not None and len(path) >= len(result.path):
+            # This board is unfinished, so any completion needs another move.
+            result.cuts += 1
+            log("prune")
             return
         if len(path) == cap:
             log("limit")
@@ -153,15 +158,17 @@ def branch_and_bound(board, cap, result, trace, budget):
 
 def solve(board, method="bnb", limit=None, *, trace=False, budget=500000):
     """Find one shortest path, optionally within a move cap. No partial answers."""
-    if method not in ("bt", "bnb") or (limit is not None and limit < 0):
-        raise ValueError("Use bt or bnb and a non-negative move limit.")
+    if method not in ("bt", "fast", "bnb") or (limit is not None and limit < 0):
+        raise ValueError("Use bt, fast or bnb and a non-negative move limit.")
     result = Result()
     n = len(board) * len(board[0])
     cap = n - len(region(board)[0])
     if limit is not None:
         cap = min(cap, limit)
-    search = backtracking if method == "bt" else branch_and_bound
-    search(board, cap, result, trace, budget)
+    if method == "bnb":
+        branch_and_bound(board, cap, result, trace, budget)
+    else:
+        backtracking(board, cap, result, trace, budget, prune=method == "fast")
     return result
 
 
@@ -169,7 +176,7 @@ if __name__ == "__main__":
     cli = ArgumentParser(description=__doc__)
     cli.add_argument("grid", nargs="?", default=DEMO, help="rows separated by /")
     cli.add_argument("--limit", type=int, help="optional puzzle move cap")
-    cli.add_argument("--method", choices=["bt", "bnb", "both"], default="both")
+    cli.add_argument("--method", choices=["bt", "fast", "bnb", "both", "all"], default="both")
     cli.add_argument("--budget", type=int, default=500000, help="max calls per method")
     cli.add_argument("--trace", action="store_true")
     cli.add_argument("--interactive", "-i", action="store_true", help="enter rows at the keyboard")
@@ -194,8 +201,11 @@ if __name__ == "__main__":
         grid = parse(args.grid)
         print("Input board")
         print(*grid, sep="\n")
-        for key in (["bt", "bnb"] if args.method == "both" else [args.method]):
-            title = "Backtracking" if key == "bt" else "Branch and bound"
+        titles = {"bt": "Backtracking", "fast": "Backtracking with depth pruning",
+                  "bnb": "Branch and bound"}
+        methods = {"both": ["bt", "bnb"], "all": list(titles)}
+        for key in methods.get(args.method, [args.method]):
+            title = titles[key]
             ans = solve(grid, key, args.limit, trace=args.trace, budget=args.budget)
             print(f"\n{title} | {ans.nodes} generated | {ans.expanded} expanded | {ans.cuts} bound cuts")
             if args.trace:

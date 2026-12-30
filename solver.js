@@ -58,6 +58,8 @@ class OpenHeap {
   }
 }
 function search(board,method,limit=null,budget=60000){
+  if (!['bt','fast','bnb'].includes(method)) throw Error('Unknown method');
+  if (limit!==null && (!Number.isSafeInteger(limit)||limit<0)) throw Error('Invalid limit');
   const cap=Math.min(limit??Infinity,board.length*board[0].length-component(board).inside.size);
   const result={path:null,nodes:0,expanded:0,cuts:0,solutions:0,peak:0,events:[],complete:true,truncated:false};
   const live=new OpenHeap(), over=Symbol('budget');
@@ -70,7 +72,7 @@ function search(board,method,limit=null,budget=60000){
     if(result.events.length>=700 || live.a.length>150){result.truncated=true;return}
     if(result.truncated)return;
     const e={action,path:n.path,board:n.board,options:n.options,count:n.inside.size,best:result.path,
-             nodes:result.nodes,expanded:result.expanded};
+             cuts:result.cuts,nodes:result.nodes,expanded:result.expanded};
     if(method==='bnb')Object.assign(e,{h:n.h,cuts:result.cuts,children,
        queue:live.a.slice().sort(priority).map(v=>[v.path,v.f])});
     result.events.push(e);
@@ -83,6 +85,9 @@ function search(board,method,limit=null,budget=60000){
   function bt(n){
     result.peak=Math.max(result.peak,n.path.length+1);
     if(!n.options.length)return goal(n);
+    if(method==='fast' && result.path!==null && n.path.length>=result.path.length){
+      result.cuts++;return emit('prune',n);
+    }
     if(n.path.length===cap)return emit('limit',n);
     result.expanded++;emit('visit',n);
     for(const colour of n.options){
@@ -106,7 +111,7 @@ function search(board,method,limit=null,budget=60000){
       emit('expand',n,children);
     }
   }
-  try{const root=make(board,'');if(method==='bt')bt(root);else bnb(root)}
+  try{const root=make(board,'');if(method==='bnb')bnb(root);else bt(root)}
   catch(e){if(e!==over)throw e;result.complete=false;result.truncated=true}
   if(result.path!==null)result.final=replay(board,result.path);
   return result;
