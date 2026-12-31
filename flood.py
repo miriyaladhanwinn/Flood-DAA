@@ -7,12 +7,20 @@ NAMES = dict(zip(ORDER, ("Blue", "Green", "Yellow", "Red", "Purple", "Orange")))
 DEMO = "YRRR/BRYY/YBRR/RRRY"
 
 
+def validate_row(row, number, width):
+    if not row:
+        raise ValueError(f"Row {number} is empty. Separate rows with one slash.")
+    if len(row) != width:
+        raise ValueError(f"Row {number} has {len(row)} cells. Expected {width}.")
+    for column, colour in enumerate(row, 1):
+        if colour not in ORDER:
+            raise ValueError(f"Row {number}, column {column} contains {colour!r}. Use B G Y R P O.")
+
+
 def parse(text):
     rows = tuple(text.strip().upper().split("/"))
-    if not rows[0] or any(len(row) != len(rows[0]) for row in rows):
-        raise ValueError("Enter equal-length rows separated by /.")
-    if set("".join(rows)) - set(ORDER):
-        raise ValueError("Use only B G Y R P O.")
+    for number, row in enumerate(rows, 1):
+        validate_row(row, number, len(rows[0]))
     return rows
 
 
@@ -44,6 +52,28 @@ def lower_bound(board, cells):
     # Include islands of the current colour if they are outside the region.
     return len({x for r, row in enumerate(board) for c, x in enumerate(row)
                 if (r, c) not in cells})
+
+
+def strong_bound(board, cells):
+    """Count both remaining colours and unavoidable changes on a path to each cell."""
+    from collections import deque
+    rows, cols = len(board), len(board[0])
+    dist = [[rows * cols] * cols for _ in board]
+    dist[0][0] = 0
+    queue = deque([(0, 0)])
+    while queue:
+        i, j = queue.popleft()
+        for r, c in ((i-1, j), (i+1, j), (i, j-1), (i, j+1)):
+            if 0 <= r < rows and 0 <= c < cols:
+                change = int(board[r][c] != board[i][j])
+                cost = dist[i][j] + change
+                if cost < dist[r][c]:
+                    dist[r][c] = cost
+                    if change:
+                        queue.append((r, c))
+                    else:
+                        queue.appendleft((r, c))
+    return max(lower_bound(board, cells), max(map(max, dist)))
 
 
 def replay(board, path):
@@ -111,8 +141,10 @@ def brute_force(board, cap, result, trace, budget):
 
 
 
-def backtracking(board, cap, result, trace, budget, *, prune=False):
+def backtracking(board, cap, result, trace, budget, *, prune=False, memo=False):
     """DFS on growing moves. Optionally stop at the shortest known length."""
+    depths = {}
+
     def visit(state, path):
         result.nodes += 1
         if result.nodes > budget:
@@ -125,6 +157,13 @@ def backtracking(board, cap, result, trace, budget, *, prune=False):
                 result.events.append(dict(action=action, path=path, board=state,
                     count=len(cells), options=options, best=result.path,
                     nodes=result.nodes, expanded=result.expanded, cuts=result.cuts))
+
+        if memo:
+            if depths.get(state, cap + 1) <= len(path):
+                result.cuts += 1
+                log("revisit")
+                return
+            depths[state] = len(path)
 
         if not options:
             result.solutions += 1
@@ -152,7 +191,7 @@ def backtracking(board, cap, result, trace, budget, *, prune=False):
     visit(board, "")
 
 
-def branch_and_bound(board, cap, result, trace, budget):
+def branch_and_bound(board, cap, result, trace, budget, bound=lower_bound):
     """Least-cost search. OPEN entries are ordered by (g+h, -g, creation ID)."""
     from heapq import heappush, heappop
     live = []
@@ -166,7 +205,7 @@ def branch_and_bound(board, cap, result, trace, budget):
             raise RuntimeError("Node budget reached. Reduce the board or move cap.")
         cells, options = region(state)
         g = len(path)
-        h = lower_bound(state, cells)
+        h = bound(state, cells)
         heappush(live, (g+h, -g, result.nodes, path, state, cells, options))
         result.peak = max(result.peak, len(live))
 
@@ -203,8 +242,10 @@ def branch_and_bound(board, cap, result, trace, budget):
 
 def solve(board, method="bnb", limit=None, *, trace=False, budget=500000):
     """Find one shortest path, optionally within a move cap. No partial answers."""
-    if method not in ("bt", "fast", "bnb", "brute") or (limit is not None and (type(limit) is not int or limit < 0)):
-        raise ValueError("Use brute, bt, fast or bnb and a non-negative move limit.")
+    if type(budget) is not int or budget < 1:
+        raise ValueError("The node budget must be a positive integer.")
+    if method not in ("bt", "fast", "bnb", "brute", "memo", "strong") or (limit is not None and (type(limit) is not int or limit < 0)):
+        raise ValueError("Use brute, bt, fast, memo, bnb or strong and a non-negative move limit.")
     result = Result()
     n = len(board) * len(board[0])
     cap = n - len(region(board)[0])
@@ -212,10 +253,11 @@ def solve(board, method="bnb", limit=None, *, trace=False, budget=500000):
         cap = min(cap, limit)
     if method == "brute":
         brute_force(board, cap, result, trace, budget)
-    elif method == "bnb":
-        branch_and_bound(board, cap, result, trace, budget)
+    elif method in ("bnb", "strong"):
+        bound = strong_bound if method == "strong" else lower_bound
+        branch_and_bound(board, cap, result, trace, budget, bound)
     else:
-        backtracking(board, cap, result, trace, budget, prune=method == "fast")
+        backtracking(board, cap, result, trace, budget, prune=method in ("fast", "memo"), memo=method == "memo")
     return result
 
 
@@ -223,7 +265,7 @@ if __name__ == "__main__":
     cli = ArgumentParser(description=__doc__)
     cli.add_argument("grid", nargs="?", default=DEMO, help="rows separated by /")
     cli.add_argument("--limit", type=int, help="optional puzzle move cap")
-    cli.add_argument("--method", choices=["bt", "fast", "bnb", "brute", "both", "all"], default="both")
+    cli.add_argument("--method", choices=["bt", "fast", "bnb", "brute", "memo", "strong", "both", "all"], default="both")
     cli.add_argument("--budget", type=int, default=500000, help="max calls per method")
     cli.add_argument("--trace", action="store_true")
     cli.add_argument("--interactive", "-i", action="store_true", help="enter rows at the keyboard")
@@ -238,8 +280,7 @@ if __name__ == "__main__":
             lines = []
             for i in range(rows):
                 row = "".join(input(f"Row {i+1}: ").upper().split())
-                if len(row) != cols or set(row) - set(ORDER):
-                    raise ValueError(f"Enter {cols} colour letters per row.")
+                validate_row(row, i+1, cols)
                 lines.append(row)
             args.grid = "/".join(lines)
             cap = input("Move limit (Enter for no limit): ").strip()
@@ -249,12 +290,14 @@ if __name__ == "__main__":
         print("Input board")
         print(*grid, sep="\n")
         titles = {"brute": "Brute force", "bt": "Backtracking", "fast": "Backtracking with depth pruning",
-                  "bnb": "Branch and bound"}
+                  "bnb": "Branch and bound", "memo": "Memoised backtracking",
+                  "strong": "Branch and bound with distance"}
         methods = {"both": ["bt", "bnb"], "all": list(titles)}
         for key in methods.get(args.method, [args.method]):
             title = titles[key]
             ans = solve(grid, key, args.limit, trace=args.trace, budget=args.budget)
-            print(f"\n{title} | {ans.nodes} generated | {ans.expanded} expanded | {ans.cuts} bound cuts")
+            cut_label = "depth and repeat cuts" if key == "memo" else "bound cuts"
+            print(f"\n{title} | {ans.nodes} generated | {ans.expanded} expanded | {ans.cuts} {cut_label}")
             if args.trace:
                 for event in ans.events:
                     print(event["action"].ljust(8), event["path"] or "start",
@@ -266,5 +309,7 @@ if __name__ == "__main__":
                 final = replay(grid, ans.path)
                 assert not region(final)[1]
                 print("Final board", *final, sep="\n")
+    except EOFError:
+        cli.error('Input ended before the board and move limit were complete.')
     except (ValueError, RuntimeError) as err:
         cli.error(str(err))
