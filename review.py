@@ -213,3 +213,19 @@ class FloodReview(Scene):
           txt("With at most b children, T ≤ 1 + b + … + bᴰ.",-6.5,-1.86,.36,TEAL)))
         note("Both searches can still take exponential time.",
              "The heap costs extra work per node. The saving comes from skipping whole subtrees.",7)
+
+
+class Comparison(Scene):
+    """Optional second chapter. Render with python -m manim -qm review.py Comparison."""
+    def construct(self):
+        import numpy as np
+        from manim import ImageMobject, config
+        from comparison import panel
+        self.camera.background_color = BG
+        for i in range(4):
+            for frame in (range(1, 11) if i < 3 else (10,)):
+                image = ImageMobject(np.asarray(panel(i, 1-(1-frame/10)**3)))
+                image.scale_to_fit_width(config.frame_width)
+                self.add(image)
+                self.wait(1 / 12 if frame < 10 else (4.25 if i < 3 else 5))
+                self.remove(image)

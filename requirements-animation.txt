@@ -1,2 +1,3 @@
-# Optional, only for rendering the existing walkthrough again
+# Optional rendering environment for both scenes
+Pillow>=10.1
 manim==0.19.2
