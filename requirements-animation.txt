@@ -1,3 +1,6 @@
 # Optional rendering environment for both scenes
-Pillow>=10.1
+# Debian or Ubuntu builds need build-essential, pkg-config, python3-dev,
+# libcairo2-dev and libpango1.0-dev before installing these Python packages.
+# Manim 0.19.2 passes a float array to Pillow with mode RGBA. Pillow 13 rejects it.
+Pillow>=11,<13
 manim==0.19.2
