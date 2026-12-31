@@ -18,6 +18,41 @@ class TestFlood(unittest.TestCase):
         self.assertEqual(b.events[-1]["queue"],[])
         self.assertEqual(replay(board,a.path), ("YYYY",)*4)
 
+    def test_exhaustive_includes_non_growing_moves(self):
+        board = parse("BR/RG")
+        brute = solve(board, "brute", trace=True)
+        self.assertEqual(brute.path, "RG")
+        self.assertEqual(brute.nodes, 7)
+        self.assertIn("G", [e["path"] for e in brute.events])
+        self.assertNotIn("G", region(board)[1])
+        self.assertEqual(solve(board, "bt").nodes, 3)
+
+    def test_bound_vs_infeasibility(self):
+        board = parse(DEMO)
+        restricted = solve(board, "bnb", limit=3, trace=True)
+        cuts = [e for e in restricted.events if e["action"] == "infeasible"]
+        self.assertEqual([e["path"] for e in cuts], ["B", "R"])
+        self.assertTrue(all(len(e["path"]) + e["h"] > 3 for e in cuts))
+        free = solve(board, "bnb", trace=True)
+        self.assertEqual([e["path"] for e in free.events if e["action"] == "prune"],
+                         ["RBY", "BY", "BR", "RY"])
+
+    def test_display_limit_does_not_change_the_search(self):
+        grid = parse(DEMO)
+        for method in ("brute", "bt", "fast", "bnb"):
+            short = solve(grid, method, trace=2)
+            full = solve(grid, method, trace=True)
+            self.assertTrue(short.shortened)
+            self.assertEqual(short.events, full.events[:2])
+            self.assertEqual((short.path, short.nodes), (full.path, full.nodes))
+
+    def test_review_trees(self):
+        board = parse("BRG/GRB")
+        for key, target in [("bt", (12, 8, 0)), ("bnb", (6, 3, 2))]:
+            result = solve(board, key)
+            self.assertEqual((result.nodes, result.expanded, result.cuts), target)
+            self.assertEqual(result.path, "RBG")
+
     def test_islands_and_diagonals(self):
         grid=parse("RB/BR")
         cells, options=region(grid)
@@ -29,11 +64,11 @@ class TestFlood(unittest.TestCase):
         self.assertEqual(solve(grid).path,"BR")
 
     def test_already_solved(self):
-        for method in ("bt","fast","bnb"):
+        for method in ("bt","fast","bnb","brute"):
             self.assertEqual(solve(parse("GGG/GGG"),method,0).path,"")
 
     def test_move_limit(self):
-        for method in ("bt","fast","bnb"):
+        for method in ("bt","fast","bnb","brute"):
             self.assertIsNone(solve(parse(DEMO),method,3).path)
             self.assertEqual(solve(parse(DEMO),method,4).path,"RBRY")
 
@@ -41,7 +76,7 @@ class TestFlood(unittest.TestCase):
         for s in ("","RR/B","A","/","RB/"):
             with self.assertRaises(ValueError):
                 parse(s)
-        for method in ("bt","fast","bnb"):
+        for method in ("bt","fast","bnb","brute"):
             with self.assertRaises(RuntimeError):
                 solve(parse(DEMO),method,budget=2)
         with self.assertRaises(ValueError):
@@ -57,7 +92,7 @@ class TestFlood(unittest.TestCase):
                 self.assertGreaterEqual(len(event["path"]), len(event["best"]))
 
     def test_limit_and_budget_differ(self):
-        for method in ("bt", "fast", "bnb"):
+        for method in ("bt", "fast", "bnb", "brute"):
             with self.assertRaises(RuntimeError):
                 solve(parse(DEMO), method, limit=3, budget=1)
             self.assertIsNone(solve(parse(DEMO), method, limit=3).path)
@@ -83,11 +118,14 @@ class TestFlood(unittest.TestCase):
             grid=parse(s[:3]+"/"+s[3:])
             a=solve(grid,"bt")
             b=solve(grid,"bnb")
+            brute=solve(grid,"brute")
+            self.assertTrue(works(s, brute.path))
+            self.assertEqual(len(brute.path),len(a.path))
             fast=solve(grid,"fast")
             self.assertEqual(a.path, fast.path)
             self.assertLessEqual(fast.nodes, a.nodes)
             for limit in (0, 2, 4):
-                for key in ("bt", "fast", "bnb"):
+                for key in ("bt", "fast", "bnb", "brute"):
                     path = solve(grid, key, limit).path
                     if len(a.path) > limit:
                         self.assertIsNone(path)

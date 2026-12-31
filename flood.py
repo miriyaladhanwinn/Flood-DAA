@@ -1,4 +1,4 @@
-"""Team 10 | 23CSE211 | Two exact searches on a four-neighbour colour grid."""
+"""Team 10 | 23CSE211 | Exact searches on a four-neighbour colour grid."""
 from dataclasses import dataclass, field
 from argparse import ArgumentParser
 
@@ -64,6 +64,51 @@ class Result:
     solutions: int = 0
     peak: int = 0
     events: list = field(default_factory=list)
+    shortened: bool = False
+
+    def logging(self, trace, pending=0):
+        """True records all events. A positive integer limits GUI snapshots."""
+        if not trace or self.shortened:
+            return False
+        if type(trace) is int and (len(self.events) >= trace or pending > 150):
+            self.shortened = True
+            return False
+        return True
+
+
+def brute_force(board, cap, result, trace, budget):
+    """Enumerate colour strings in FIFO order, including non-growing moves."""
+    from collections import deque
+    palette = [c for c in ORDER if any(c in row for row in board)]
+    queue = deque()
+
+    def generate(state, path):
+        if result.nodes >= budget:
+            raise RuntimeError("Node budget reached. Reduce the board or move cap.")
+        result.nodes += 1
+        solved = all(row == state[0][0] * len(row) for row in state)
+        if solved:
+            result.path = path
+            result.solutions = 1
+        elif len(path) < cap:
+            queue.append((state, path))
+            result.peak = max(result.peak, len(queue))
+        if trace and result.logging(trace):
+            result.events.append(dict(action="record" if solved else "generate",
+                                      count=len(region(state)[0]), nodes=result.nodes,
+                                      expanded=result.expanded, cuts=0, path=path, board=state, best=result.path))
+        return solved
+
+    if generate(board, ""):
+        return
+    while queue:
+        state, path = queue.popleft()
+        cells, _ = region(state)
+        result.expanded += 1
+        for c in palette:
+            if c != state[0][0] and generate(paint(state, cells, c), path + c):
+                return
+
 
 
 def backtracking(board, cap, result, trace, budget, *, prune=False):
@@ -76,7 +121,7 @@ def backtracking(board, cap, result, trace, budget, *, prune=False):
         result.peak = max(result.peak, len(path) + 1)
 
         def log(action):
-            if trace:
+            if trace and result.logging(trace):
                 result.events.append(dict(action=action, path=path, board=state,
                     count=len(cells), options=options, best=result.path,
                     nodes=result.nodes, expanded=result.expanded, cuts=result.cuts))
@@ -126,7 +171,7 @@ def branch_and_bound(board, cap, result, trace, budget):
         result.peak = max(result.peak, len(live))
 
     def log(action, node, children):
-        if trace:
+        if trace and result.logging(trace, len(live)):
             f, _, _, path, state, cells, options = node
             result.events.append(dict(action=action, path=path, board=state,
                 count=len(cells), options=options, h=f-len(path), best=result.path,
@@ -134,7 +179,7 @@ def branch_and_bound(board, cap, result, trace, budget):
                 children=children, queue=[(x[3], x[0]) for x in sorted(live)]))
 
     insert(board, "")
-    if trace:
+    if trace and result.logging(trace):
         log("start", live[0], [])
     while live:
         # Pop one at a time so the review can show each dead node.
@@ -142,7 +187,7 @@ def branch_and_bound(board, cap, result, trace, budget):
         f, _, _, path, state, cells, options = node
         if f >= upper():
             result.cuts += 1
-            log("prune", node, [])
+            log("infeasible" if f > cap else "prune", node, [])
         elif not options:
             result.path = path
             result.solutions += 1
@@ -158,14 +203,16 @@ def branch_and_bound(board, cap, result, trace, budget):
 
 def solve(board, method="bnb", limit=None, *, trace=False, budget=500000):
     """Find one shortest path, optionally within a move cap. No partial answers."""
-    if method not in ("bt", "fast", "bnb") or (limit is not None and limit < 0):
-        raise ValueError("Use bt, fast or bnb and a non-negative move limit.")
+    if method not in ("bt", "fast", "bnb", "brute") or (limit is not None and (type(limit) is not int or limit < 0)):
+        raise ValueError("Use brute, bt, fast or bnb and a non-negative move limit.")
     result = Result()
     n = len(board) * len(board[0])
     cap = n - len(region(board)[0])
     if limit is not None:
         cap = min(cap, limit)
-    if method == "bnb":
+    if method == "brute":
+        brute_force(board, cap, result, trace, budget)
+    elif method == "bnb":
         branch_and_bound(board, cap, result, trace, budget)
     else:
         backtracking(board, cap, result, trace, budget, prune=method == "fast")
@@ -176,7 +223,7 @@ if __name__ == "__main__":
     cli = ArgumentParser(description=__doc__)
     cli.add_argument("grid", nargs="?", default=DEMO, help="rows separated by /")
     cli.add_argument("--limit", type=int, help="optional puzzle move cap")
-    cli.add_argument("--method", choices=["bt", "fast", "bnb", "both", "all"], default="both")
+    cli.add_argument("--method", choices=["bt", "fast", "bnb", "brute", "both", "all"], default="both")
     cli.add_argument("--budget", type=int, default=500000, help="max calls per method")
     cli.add_argument("--trace", action="store_true")
     cli.add_argument("--interactive", "-i", action="store_true", help="enter rows at the keyboard")
@@ -201,7 +248,7 @@ if __name__ == "__main__":
         grid = parse(args.grid)
         print("Input board")
         print(*grid, sep="\n")
-        titles = {"bt": "Backtracking", "fast": "Backtracking with depth pruning",
+        titles = {"brute": "Brute force", "bt": "Backtracking", "fast": "Backtracking with depth pruning",
                   "bnb": "Branch and bound"}
         methods = {"both": ["bt", "bnb"], "all": list(titles)}
         for key in methods.get(args.method, [args.method]):

@@ -2,6 +2,26 @@
 
 The five criteria carry two marks each. This guide maps each criterion to something you can demonstrate.
 
+## Lab instruction checklist
+
+The numbered items correspond to the two-page Lab Review 1 instructions. Page numbers below refer to [FloodReview.pdf](FloodReview.pdf).
+
+| Item | Evidence | Show during review |
+| --- | --- | --- |
+| 1. Puzzle | Page 1 | Replay RBRY and explain the change from one to five flooded cells. |
+| 2. Representation | Page 1, `parse` in flood.py | Both the terminal and app use the same tuple of row strings. |
+| 3. Specification | Page 1 | Enter a grid, choose an optional cap and show the result. |
+| 4. Backtracking | Page 2, `backtracking` | Small tree → Backtracking → Full tree. Explain the return from GRBG. |
+| 5. Dead ends and cuts | Pages 2 and 4 | Compare Tight limit with the first cut in Pruned BT. Cite sources below. |
+| 6. DFS performance | Pages 4, 5 and 8 | Open Graphs and discuss generated nodes and elapsed milliseconds. |
+| 7. Exhaustive comparison | Page 6, `brute_force` | Compare both plots and the BR/RG counterexample. |
+| 8. Optimisation | Page 1 | Minimise the number of moves over feasible colour sequences. |
+| 9. Bound | Pages 3 and 4, `lower_bound` | Explain why RB/BR still needs an outside Red move. |
+| 10. Branch and bound | Page 3, `branch_and_bound` | Small tree → Branch & bound → Full tree. Explain U and OPEN. |
+| 11. Infeasibility and pruning | Page 3 | B and R fail under limit 3. RBY loses against U = 4 without a limit. |
+| 12. Heap performance | Pages 4, 5 and 8 | Explain the heap overhead, tree size and time plot. |
+| 13. Comparison with DFS | Page 7 | Compare time and generated nodes. Explain easy boards and weak bounds. |
+
 ## 1. Mapping
 
 | Puzzle concept | Representation |
@@ -60,6 +80,29 @@ while OPEN is nonempty
 
 **Why OPEN pruning is safe.** A prefix with g moves has total completion cost at least g + h. Initially the cap is the smaller of the requested limit and the number of outside cells, or just the latter if no limit is supplied. With U = cap + 1, every feasible path has cost below U. Once a solution exists, U is its length. Pruning at equality is safe because one optimum suffices. Any strictly better path would have a prefix below U until expanded. Empty OPEN rules that out. With no goal and a completed search, no solution fits the cap.
 
+### Dead ends and improvement cuts
+
+- Without a user cap an unfinished rectangular board always has a growing neighbour. There are no intrinsically impossible unfinished states.
+- On **Tight limit**, plain DFS reaches eight unfinished depth-three paths. BYB, BYR, BRB, BRY, RBY, RBR, RYB and RYR all need another move. The heap proves failure sooner because B and R already have lower bound 4. Infeasible nodes carry a red exclamation mark.
+- Without a limit, **Pruned BT** first stops at BRBYR. It needs another move after five, while BYBRY has already solved the board in five. **Branch & bound** cuts RBY, BY, BR and RY because each has bound 5 once U is 4. These amber cuts may have feasible descendants. A discarded node and an impossible puzzle are different concepts.
+- A blue live node is waiting in OPEN. The selected node being expanded is the E-node. Expansion or a cut ends its participation in OPEN. Green marks goals or the best path and purple marks the current event.
+
+The general depth-first choice model is described by [NIST, Backtracking](https://xlinux.nist.gov/dads/HTML/backtrack.html). The incumbent rule and the use of either depth-first search or priority queues for pruning are described by [NIST, Branch and bound](https://xlinux.nist.gov/dads/HTML/branchNbound.html). In this project, Pruned BT uses the simplest depth bound while the heap uses the stronger colour bound.
+
+### Brute-force baseline
+
+```text
+generate the initial board and test for a goal
+while the FIFO queue contains a board
+    take the oldest board
+    for each initial palette colour except the current one
+        generate the recoloured child even if the region did not grow
+        return immediately if uniform
+        enqueue if below the cap
+```
+
+No visited set removes duplicates. The queue processes shorter prefixes before longer ones. Every shorter sequence is tested before the first goal, so it is optimal. Excluding the current colour only removes unchanged moves. Excluding colours absent from the original board is safe because those moves cannot add any outside cells. The same safe depth cap applies to all methods. In the desktop app, a brute-force trace records generation order. The trace can include non-growing moves although the final shortest solution never needs one.
+
 ### Cost model
 
 Let N be the cell count, C the number of colours, D the deepest generated path, b the maximum branching factor, T the number of generated nodes for one run and M the maximum OPEN size. The palette is fixed at six colours.
@@ -70,10 +113,21 @@ Let N be the cell count, C the number of colours, D the deepest generated path, 
 
 | Method | Time | Working space |
 | --- | --- | --- |
+| Exhaustive FIFO | O(NT) | O(N(Q + 1)) for peak queue length Q |
 | Either depth-first version | O(NT) | O(N(D + 1)) |
 | Least-cost branch and bound | O(T(N + log(M + 1))) | O(NM) |
 
 Both methods can take exponential time. DFS keeps a chain of boards. OPEN may retain many pending boards. The table excludes logging, sorting queue snapshots, rendering and output. The viewer orders snapshots for readability. A snapshot of m entries takes O(m log(m + 1)) time to sort and O(m) references to retain. A smaller expansion count alone does not prove lower runtime.
+
+For fixed C >= 3 a loose cell-count upper bound is T = O((C - 1)^(N - S)), where S is the initial flooded size. Thus the DFS and FIFO time bound is O(N (C - 1)^(N - S)). The same loose time bound applies to the heap because log(M + 1) = O(N) for fixed C. DFS working space is O(N²) in the worst case, while the heap and FIFO may retain exponentially many boards. For two colours each node has at most one child. A one-colour board is already solved.
+
+### Experimental protocol
+
+Use the six graphs on pages 5–7, the summary on page 8 and [the 140 measurement rows](measurements.csv). For each side from 2 to 6, the seeded generator selects seven different boards containing all three colours. The four runs share both grid and minimum-move objective. Grid size is N = rows × columns. Count one visit per generated node, including the root, duplicates, goals and cuts. Expansions count only nodes that generate children. Verify the path against the board and compare its length with exhaustive search outside the timer.
+
+The timer measures Python solver calls with tracing off. Each batch contains max(1, min(100, floor(500 / generated))) solves. Rotate method order over five batches, divide each elapsed time by the number of solves and use the median per board. The plots use the median of those seven board readings per size and a separate median of the seven counts. No incomplete runs are included. A failed run stops data generation. The live desktop display measures a single untraced run per method. Use the repeated experiment to compare performance across sizes.
+
+**Interpretation.** FIFO can terminate on a shallow goal while DFS continues through all growing choices. On BR/RG the boundary contains only Red, so DFS avoids the wasted Green branch and generates 3 nodes versus 7. The heap benefits from a tight lower bound on branching boards. When only one choice grows the region, computing h and maintaining a heap may cost more than they save. The observations describe the tested layouts, not a universal ranking.
 
 ## 3. Demo and checks
 

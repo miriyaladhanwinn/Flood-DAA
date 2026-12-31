@@ -1,2 +1,4 @@
-# Optional, only to re-render review.py
-manim==0.19.2
+# For the desktop app and offscreen interface checks
+PyQt5>=5.15.9,<6
+# To regenerate the included PDF
+reportlab>=4,<5
