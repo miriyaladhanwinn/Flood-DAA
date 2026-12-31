@@ -107,25 +107,40 @@ No visited set removes duplicates. The queue processes shorter prefixes before l
 
 Let N be the cell count, C the number of colours, D the deepest generated path, b the maximum branching factor, T the number of generated nodes for one run and M the maximum OPEN size. The palette is fixed at six colours.
 
-- Each step adds a cell or more, so D ≤ N − initial region size and b ≤ C − 1.
+- Every growing step adds at least one cell. This justifies capping all methods, including FIFO with its wasted moves, at D ≤ N − initial region size. Also b ≤ C − 1.
 - The number of nodes is bounded by 1 + b + … + bᴰ. This is O(bᴰ) for b ≥ 2, D + 1 for b = 1, and one for b = 0.
 - Finding a region, copying a board or counting outside colours takes O(N) time. A path has length at most N. A heap insertion or removal takes O(log(M + 1)) time with numeric keys and a unique insertion ID.
 
 | Method | Time | Working space |
 | --- | --- | --- |
 | Exhaustive FIFO | O(NT) | O(N(Q + 1)) for peak queue length Q |
-| Either depth-first version | O(NT) | O(N(D + 1)) |
-| Least-cost branch and bound | O(T(N + log(M + 1))) | O(NM) |
+| Plain or depth-pruned DFS | O(NT) | O(N(D + 1)) |
+| Memoised DFS with S stored grids | O(NT) expected with hash lookup | O(N(D + 1 + S)) |
+| Least-cost branch and bound with either bound | O(T(N + log(M + 1))) | O(NM) |
 
-Both methods can take exponential time. DFS keeps a chain of boards. OPEN may retain many pending boards. The table excludes logging, sorting queue snapshots, rendering and output. The viewer orders snapshots for readability. A snapshot of m entries takes O(m log(m + 1)) time to sort and O(m) references to retain. A smaller expansion count alone does not prove lower runtime.
+All six modes can take exponential time. DFS keeps a chain of boards. OPEN may retain many pending boards. The table excludes logging, sorting queue snapshots, rendering and output. The viewer orders snapshots for readability. A snapshot of m entries takes O(m log(m + 1)) time to sort and O(m) references to retain. A smaller expansion count alone does not prove lower runtime.
 
 For fixed C >= 3 a loose cell-count upper bound is T = O((C - 1)^(N - S)), where S is the initial flooded size. Thus the DFS and FIFO time bound is O(N (C - 1)^(N - S)). The same loose time bound applies to the heap because log(M + 1) = O(N) for fixed C. DFS working space is O(N²) in the worst case, while the heap and FIFO may retain exponentially many boards. For two colours each node has at most one child. A one-colour board is already solved.
 
+### Two optional refinements
+
+**Memoised backtracking** keeps the smallest depth seen for each grid. When a grid is reached again at equal or greater depth, any legal suffix was available on the earlier visit with at least as much budget. Each growing move strictly increases the flooded area, so a repeated board cannot be an active ancestor. The incumbent can only decrease. A shallower arrival must be explored again. Try **Memoised BT** and inspect a repeated board using **Pseudocode**.
+
+**Distance bound** assigns cost zero to each side edge joining equal colours and one to every other side edge. On the board at this node, use 0–1 BFS from the top left. Push zero-cost improvements to the front of the deque and unit-cost improvements to the back. The grid has O(N) edges, so this costs O(N) time and scratch space.
+
+Initially all flooded cells have distance zero. A newly absorbed patch touches a previously flooded cell across an edge of cost at most one in the grid used for the bound. All edges within the newly absorbed patch have cost zero. By induction every cell absorbed within t moves has distance at most t. The farthest shortest distance is therefore a lower bound. Use the maximum of this and the outside colour count. Adding them would double count moves. For example, on RB/BR both bounds are two and the optimum is two.
+
+On **Tight limit**, the colour count is three and the distance bound is four. The distance mode rejects the root immediately. The original branch and bound generates two children before rejecting them.
+
 ### Experimental protocol
 
-Use the six graphs on pages 5–7, the summary on page 8 and [the 140 measurement rows](measurements.csv). For each side from 2 to 6, the seeded generator selects seven different boards containing all three colours. The four runs share both grid and minimum-move objective. Grid size is N = rows × columns. Count one visit per generated node, including the root, duplicates, goals and cuts. Expansions count only nodes that generate children. Verify the path against the board and compare its length with exhaustive search outside the timer.
+Use the six graphs on pages 5–7, the summary on page 8 and [the 210 measurement rows](measurements.csv). For each side from 2 to 6, the seeded generator selects seven different boards containing all three colours. The six runs share both grid and minimum-move objective. Grid size is N = rows × columns. Count one visit per generated node, including the root, duplicates, goals and cuts. Expansions count only nodes that generate children. Verify the path against the board and compare its length with exhaustive search outside the timer.
 
 The timer measures Python solver calls with tracing off. Each batch contains max(1, min(100, floor(500 / generated))) solves. Rotate method order over five batches, divide each elapsed time by the number of solves and use the median per board. The plots use the median of those seven board readings per size and a separate median of the seven counts. No incomplete runs are included. A failed run stops data generation. The live desktop display measures a single untraced run per method. Use the repeated experiment to compare performance across sizes.
+
+The CSV includes the minimum, maximum and sample standard deviation across the five batch averages in milliseconds. For memory, collect garbage and start tracemalloc before a separate untimed call. Report peak tracked Python allocations in KiB. This excludes pre-existing data and native allocations outside the Python allocator. The live Peak column counts queue entries or active recursive frames. The two measures have different units.
+
+**Measured trade-off.** On the seven 36-cell boards, the median colour-bound result was 17 nodes in 0.374 ms. The distance bound reduced the median to 12 nodes but took 0.695 ms. Computing distances cost more than the saved search work on this sample. Memoisation reduced the depth-pruned median from 89 to 73 nodes and increased median peak allocations from 33.30 to 44.51 KiB. See page 9. Regenerating the timings on another machine can change these values.
 
 **Interpretation.** FIFO can terminate on a shallow goal while DFS continues through all growing choices. On BR/RG the boundary contains only Red, so DFS avoids the wasted Green branch and generates 3 nodes versus 7. The heap benefits from a tight lower bound on branching boards. When only one choice grows the region, computing h and maintaining a heap may cost more than they save. The observations describe the tested layouts, not a universal ranking.
 
