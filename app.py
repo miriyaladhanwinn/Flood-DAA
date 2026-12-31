@@ -4,11 +4,11 @@ import random
 import sys
 from time import perf_counter
 from PyQt5.QtCore import Qt, QTimer
-from PyQt5.QtGui import QPalette, QColor, QIcon, QPixmap
+from PyQt5.QtGui import QPalette, QColor, QIcon, QPixmap, QKeySequence
 from PyQt5.QtWidgets import (
     QApplication, QWidget, QLabel, QHBoxLayout, QVBoxLayout, QComboBox, QTabWidget,
     QPushButton, QLineEdit, QSlider, QTableWidget, QTableWidgetItem, QHeaderView,
-    QFileDialog, QAbstractItemView, QScrollArea, QFrame, QSizePolicy)
+    QSpinBox, QShortcut, QListWidget, QStackedWidget, QFileDialog, QAbstractItemView, QScrollArea, QFrame, QSizePolicy)
 from flood import solve, parse, DEMO, ORDER, NAMES, region, replay
 from visuals import Board, Tree, Plot, INK, MUTED, PAPER, VIOLET, TEAL, ROSE, METHODS, COLORS, face
 from viva import QUESTIONS
@@ -103,7 +103,7 @@ class FloodLab(QWidget):
     def __init__(self):
         super().__init__()
         self.setWindowTitle('Flood   /   23CSE211     •     Review 1')
-        self.resize(1140,760)
+        self.resize(1140,720)
         self.timer=QTimer(self)
         self.timer.timeout.connect(lambda:self.show_step(self.index+1))
         self.tabs=QTabWidget()
@@ -117,8 +117,17 @@ class FloodLab(QWidget):
             field.setMinimumHeight(31)
             field.returnPressed.connect(self.submit)
             field.textEdited.connect(self.dirty)
+        self.dimensions=[]
+        for name,maximum in [('Rows',8),('Columns',8),('Colours',6)]:
+            field=QSpinBox()
+            field.setRange(1,maximum)
+            field.setValue(4)
+            field.setAccessibleName('Random board '+name.lower())
+            field.setMinimumHeight(31)
+            self.dimensions.append(field)
         row(root,label('Flood',27,INK,True),label('23CSE211   /   TEAM 10',12,TEAL,True),
-            None,self.presets,button('Random 4 × 4',self.randomize))
+            None,self.presets,label('Rows'),self.dimensions[0],label('Cols'),self.dimensions[1],
+            label('Colours'),self.dimensions[2],button('Generate',self.randomize))
         row(root,label('Board',14,INK,True),self.grid,label('Moves'),self.limit,
             button('Run searches',self.submit,True))
         self.notice=label('',13,MUTED)
@@ -132,6 +141,24 @@ class FloodLab(QWidget):
         self.tabs.currentChanged.connect(self.stop)
         self.presets.activated[str].connect(self.load)
         self.load('Review board')
+        for obj,name in [(self.grid,'Board rows separated by slash'),(self.limit,'Move limit'),
+                         (self.presets,'Board preset'),(self.mode,'Search method'),
+                         (self.speed,'Playback speed'),(self.slider,'Trace step'),
+                         (self.pair,'Graph selection'),(self.table,'Search comparison')]:
+            obj.setAccessibleName(name)
+        QShortcut(QKeySequence('Ctrl+Return'),self,activated=self.submit)
+        for i in range(self.tabs.count()):
+            QShortcut(QKeySequence(f'Alt+{i+1}'),self,
+                      activated=lambda i=i:self.tabs.setCurrentIndex(i) if self.tabs.isEnabled() else None)
+        for key,fn in [('Alt+Right',lambda:self.show_step(self.index+1)),
+                       ('Alt+Left',lambda:self.show_step(self.index-1)),
+                       ('Ctrl+Space',self.toggle),('Ctrl+S',self.export_tree),
+                       ('Ctrl+P',self.flip)]:
+            QShortcut(QKeySequence(key),self,activated=lambda fn=fn: self.explore_key(fn))
+
+    def explore_key(self,fn):
+        if self.tabs.isEnabled() and self.tabs.currentIndex()==0 and self.events:
+            fn()
 
     def tab(self,title):
         panel=QWidget()
@@ -145,7 +172,13 @@ class FloodLab(QWidget):
         self.notice.setText('Input changed. Press Run searches to apply the new board.')
 
     def randomize(self):
-        self.grid.setText('/'.join(''.join(random.choices('BGYR',k=4)) for _ in range(4)))
+        rows,cols,count=(s.value() for s in self.dimensions)
+        if count>rows*cols:
+            self.notice.setText('Choose at most one colour per cell for the random board.')
+            return
+        letters=list(ORDER[:count])+random.choices(ORDER[:count],k=rows*cols-count)
+        random.shuffle(letters)
+        self.grid.setText('/'.join(''.join(letters[i:i+cols]) for i in range(0,len(letters),cols)))
         self.limit.clear()
         self.dirty()
         self.submit()
@@ -182,7 +215,7 @@ class FloodLab(QWidget):
         self.notice.setText('Separate rows with /     •     B Blue     G Green     Y Yellow     R Red     P Purple     O Orange     •     Outlines mark flooded cells')
         self.results={}
         self.times={}
-        for key in ('bnb','fast','bt','brute'):
+        for key in ('bnb','strong','memo','fast','bt','brute'):
             start=perf_counter()
             try:
                 r=solve(grid,key,self.cap,budget=BUDGET)
@@ -206,7 +239,9 @@ class FloodLab(QWidget):
         self.mode.setCurrentIndex(3)
         self.mode.currentIndexChanged.connect(self.choose)
         self.out=label('',15,TEAL,True,True)
-        row(panel,self.mode,self.out)
+        self.switch=button('Pseudocode',self.flip)
+        self.switch.setMinimumWidth(120)
+        row(panel,self.mode,self.out,self.switch).setStretch(1,1)
         middle=layout(horizontal=True)
         panel.addLayout(middle,1)
         left,right=layout(),layout()
@@ -218,14 +253,22 @@ class FloodLab(QWidget):
         self.explain=label('',14,INK,False,True)
         self.explain.setMinimumHeight(64)
         left.addWidget(self.count)
-        left.addWidget(self.current,1)
+        self.stack=QStackedWidget()
+        self.stack.addWidget(self.current)
+        self.code=QListWidget()
+        self.code.setAccessibleName('Pseudocode with active instruction')
+        self.code.setFocusPolicy(Qt.NoFocus)
+        self.code.setAttribute(Qt.WA_TransparentForMouseEvents)
+        self.code.setWordWrap(True)
+        self.stack.addWidget(self.code)
+        left.addWidget(self.stack,1)
         left.addWidget(self.metric)
         left.addWidget(self.explain)
         self.tree=Tree()
         self.tree.jump.connect(self.show_step)
         row(right,label('State-space tree',17,INK,True),None,
             button('−',lambda:self.tree.magnify(.76)),button('+',lambda:self.tree.magnify(1.3)),
-            button('Fit',lambda:self.tree.magnify(0)),button('Full tree',self.finish))
+            button('Fit',lambda:self.tree.magnify(0)),button('Full tree',self.finish),button('Save PNG',self.export_tree))
         right.addWidget(self.tree,1)
         right.addWidget(label('Purple current   •   Blue live   •   Green goal / best   •   ! infeasible   •   × cut',12,MUTED,True,True))
         self.pending=label('',13,INK,True,True)
@@ -247,10 +290,63 @@ class FloodLab(QWidget):
             self.shortcuts[key]=button(key,lambda k=key:self.show_step(self.marks[k]))
         row(panel,*self.shortcuts.values(),None,self.stats)
 
+    def flip(self):
+        self.stack.setCurrentIndex(1-self.stack.currentIndex())
+        self.switch.setText('Board' if self.stack.currentIndex() else 'Pseudocode')
+
+    def export_tree(self):
+        if not self.events:
+            return
+        self.stop()
+        short=self.trace_cache[self.key].shortened
+        name='Flood-'+self.key+('-partial' if short else '')+'.png'
+        filename,_=QFileDialog.getSaveFileName(self,'Export recorded tree',name,'PNG (*.png)')
+        if filename:
+            self.finish()
+            if not self.tree.save_png(filename):
+                self.notice.setText('PNG export failed. Check available space and the destination.')
+            else:
+                self.notice.setText('Saved partial tree from shortened trace.' if short else 'Saved complete tree.')
+
+    def instructions(self):
+        if self.key in ('bnb','strong'):
+            h='max(colours, distance)' if self.key=='strong' else 'outside colours'
+            lines=[('start','Push root. Set U = cap + 1'),
+                   ('','Pop minimum g + h, h = '+h),
+                   ('infeasible','If g + h > cap, discard'),
+                   ('prune','If g + h ≥ U, discard'),
+                   ('record','If solved, save path and set U = g'),
+                   ('expand','Else push each growing child'),
+                   ('','Repeat until OPEN is empty')]
+        elif self.key=='brute':
+            lines=[('','Start with the empty sequence'),
+                   ('generate','Test next sequence in FIFO order'),
+                   ('record','If solved, return this sequence'),
+                   ('','Below cap, queue all colour changes'),
+                   ('','Repeat until FIFO is empty')]
+        else:
+            lines=[]
+            if self.key=='memo':
+                lines.extend([('revisit','If seen at depth ≤ g, return'),
+                              ('','Remember this board at depth g')])
+            lines.extend([('record','If better goal, save and return'),
+                          ('goal','If other goal, return')])
+            if self.key!='bt':
+                lines.append(('prune','If g ≥ best length, return'))
+            lines.extend([('limit','If g = cap, return'),
+                          ('visit','For each border colour, visit child'),
+                          ('undo','Restore parent and continue')])
+        self.code.clear()
+        self.actions=[]
+        for i,(action,line) in enumerate(lines,1):
+            self.actions.append(action)
+            self.code.addItem(f'{i}.  {line}')
+
     def choose(self):
         self.stop()
         self.key=list(METHODS)[self.mode.currentIndex()]
         self.tree.auto_fit=True
+        self.instructions()
         result=self.results[self.key]
         if self.key not in self.trace_cache:
             if result is None:
@@ -264,7 +360,7 @@ class FloodLab(QWidget):
         for i,e in enumerate(self.events):
             action=e['action']
             for name,kind in [('First solution','record'),('First undo','undo'),
-                              ('First cut','prune'),('Infeasible','limit'),('Infeasible','infeasible')]:
+                              ('First cut','prune'),('First cut','revisit'),('Infeasible','limit'),('Infeasible','infeasible')]:
                 if action==kind:
                     self.marks.setdefault(name,i)
             if action=='record':
@@ -279,6 +375,8 @@ class FloodLab(QWidget):
             self.out.setText('Incomplete at 20,000 nodes. Try a smaller board or a move cap.')
             self.current.display(self.board)
             self.tree.scene().clear()
+            self.tree.setAccessibleName('No recorded tree')
+            self.pending.setToolTip('')
             for item in [self.metric,self.pending,self.explain,self.count,self.stats,self.counter]:
                 item.clear()
             return
@@ -327,7 +425,8 @@ class FloodLab(QWidget):
         preview=i==0 and 1<len(self.events) and trace.nodes<=50 and not trace.shortened
         self.tree.display(self.events,i,self.key,preview)
         h=e.get('h',0)
-        if self.key=='bnb':
+        self.code.setCurrentRow(self.actions.index(action))
+        if self.key in ('bnb','strong'):
             u=best if best is not None else self.safe_cap+1
             self.metric.setText(f'g + h = {g} + {h} = {g+h}     /     U = {u}')
             q=[f'{p or "Start"} ({f})' for p,f in e['queue']]
@@ -350,6 +449,7 @@ class FloodLab(QWidget):
             'infeasible':f'Infeasible. Even the lower bound {g+h} exceeds the move limit of {self.cap}.',
             'limit':'Dead end. The board still has outside cells and no moves remain.',
             'generate':'Test the next colour string, even if this move adds no cells.',
+            'revisit':'This exact board was reached at equal or smaller depth. Repeating it cannot improve the route.',
             'undo':f'Return to {path or "Start"}. The parent board is unchanged.'}
         note=messages[action]
         if preview:
@@ -443,13 +543,15 @@ class FloodLab(QWidget):
         panel=self.tab('Compare')
         self.columns=['Search','Generated','Expanded','Cuts','Peak','ms','Minimum']
         self.table=data_table(self.columns)
+        self.table.verticalHeader().setDefaultSectionSize(24)
         row(panel,label('Same input, same objective',19,INK,True),None,
             button('Time again',self.submit),button('Export CSV',self.export))
         panel.addWidget(self.table,1)
         panel.addWidget(label('Peak counts FIFO entries, recursive frames or OPEN entries. Live timings exclude tracing. See Graphs for repeated measurements.',14,MUTED,False,True))
         self.movie=QScrollArea()
         self.movie.setFrameShape(QFrame.NoFrame)
-        self.movie.setMinimumHeight(208)
+        self.movie.setMinimumHeight(180)
+        self.movie.setMaximumHeight(200)
         self.movie.setWidgetResizable(True)
         panel.addWidget(label('Shortest solution replay',17,INK,True))
         panel.addWidget(self.movie)
@@ -472,6 +574,7 @@ class FloodLab(QWidget):
                 frame=layout()
                 frame.addWidget(label(f'{i}   '+(NAMES[self.best[i-1]] if i else 'Start'),14,INK,True))
                 tile=Board()
+                tile.setMinimumSize(105,105)
                 tile.display(replay(self.board,self.best[:i]))
                 frame.addWidget(tile)
                 line.addLayout(frame)
@@ -491,25 +594,30 @@ class FloodLab(QWidget):
 
     def graphs(self):
         panel=self.tab('Graphs')
-        self.pair=combo(['Time against size','Brute force vs backtracking','Backtracking vs branch and bound'])
+        self.pair=combo(['Time against size','Brute force vs backtracking','Backtracking vs branch and bound',
+                         'Memoisation vs depth pruning','Distance vs colour bound','Peak Python memory'])
         row(panel,label('35 boards    /    5 sizes    /    3 colours',18,INK,True),None,self.pair)
         self.plots=[Plot(),Plot()]
         line=row(panel,*self.plots)
         panel.setStretchFactor(line,1)
         self.analysis=label('',15,INK,False,True)
         panel.addWidget(self.analysis)
-        panel.addWidget(label('Each point is a median across seven boards. Each board uses five timed batches without tracing. The same grids and objective apply to all methods. Data from measurements.csv.',13,MUTED,False,True))
+        panel.addWidget(label('Select a legend name to toggle it. Hover over points for exact values. Each point shows a median of seven boards. Times use five batches per board.',13,MUTED,False,True))
         self.pair.currentIndexChanged.connect(self.change_graph)
         self.change_graph(0)
 
     def change_graph(self,index):
-        pairs=[(('bt',),('bnb',)),(('brute','bt'),)*2,(('bt','bnb'),)*2]
+        pairs=[(('bt',),('bnb',)),(('brute','bt'),)*2,(('bt','bnb'),)*2,(('fast','memo'),)*2,
+               (('bnb','strong'),)*2,(('fast','memo'),('bnb','strong'))]
         for j,plot in enumerate(self.plots):
-            plot.draw(pairs[index][j],j if index else 0)
+            plot.draw(pairs[index][j],2 if index==5 else (j if index else 0))
         self.analysis.setText([
             'Read the vertical scales separately. Larger boards take more work to scan, and the number of branches depends on the colour layout.',
             'FIFO stops at the first shortest goal. DFS can visit longer solutions first, but it skips wasted recolours. On BR/RG this reduces seven nodes to three.',
-            'A tight bound eliminates many branches. On a forced path the heap can cost more than it saves. Fewer nodes alone do not guarantee a faster run.'
+            'A tight bound eliminates many branches. On a forced path the heap can cost more than it saves. Fewer nodes alone do not guarantee a faster run.',
+            'Remembering the shallowest visit to each board can avoid repeat work. The table uses additional memory.',
+            'Counting unavoidable colour changes can reduce the tree. Computing those distances takes extra time at each node.',
+            'Each peak measures allocations tracked by tracemalloc during a separate solve. It excludes the desktop and timing batches.'
         ][index])
 
     def practice(self):

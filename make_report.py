@@ -52,7 +52,7 @@ def page(i,section,title,subtitle):
     assert para(101,subtitle)<=133
     line(44,775,556,775)
     txt(44,793,'DESIGN AND ANALYSIS OF ALGORITHMS     /     LAB REVIEW 1',8,B,muted)
-    txt(556,793,f'{i:02d}   /   08',9,B,teal,'right')
+    txt(556,793,f'{i:02d}   /   09',9,B,teal,'right')
 
 def sub(y,title):
     txt(44,y,title,15,B)
@@ -160,7 +160,7 @@ table(380,[56,174],[
 sub(617,'Try it at the terminal')
 code(632,['python flood.py YRRR/BRYY/YBRR/RRRY --method all',
           'python flood.py YRRR/BRYY/YBRR/RRRY --limit 3'])
-para(709,'All four runs find RBRY on the first input. The second has no solution within three moves. A separate resource budget can stop a search early. That outcome proves nothing about feasibility.')
+para(709,'All six runs find RBRY on the first input. The second has no solution within three moves. A separate resource budget can stop a search early. That outcome proves nothing about feasibility.')
 pdf.showPage()
 
 page(2,'B  /  04-05','Backtracking follows one path',
@@ -258,7 +258,7 @@ page(8,'REVIEW  /  EVIDENCE','Reproduce and defend the results',
 sub(141,'Median milliseconds / generated nodes')
 records=[['Cells','Brute force','DFS','Pruned DFS','Heap']]
 for n in SIZES:
-    records.append([str(n*n)]+[f'{ms(k,n)} / {count(k,n)}' for k in METHODS])
+    records.append([str(n*n)]+[f'{ms(k,n)} / {count(k,n)}' for k in METHODS[:4]])
 table(156,[56,118,230,330,460],records,23)
 para(317,'Seed 211. Each side length from 2 through 6 has seven different uniform-random layouts conditioned on all three colours appearing. Record the root and every generated child, including duplicates and cut nodes. Expanded counts only nodes that produce children.')
 para(380,runtime+'. Warm up each method. Rotate the order across five batches. Divide elapsed time by the batch size, take the median per board, then the median across boards. See measurements.csv for all inputs, paths, batch sizes, timings and counts.')
@@ -274,5 +274,20 @@ for j,(name,path) in enumerate([('Backtracking','backtrack'),('Branch and bound'
     url=f'https://xlinux.nist.gov/dads/HTML/{path}.html'
     txt(44,712+j*21,f'[{j+1}]  NIST Dictionary of Algorithms and Data Structures    /    {name}',10,B,teal)
     pdf.linkURL(url,(44,H-717-j*21,540,H-701-j*21),relative=0)
+pdf.showPage()
+page(9,'EXTENSION  /  PRUNING','When does extra pruning pay off?',
+     'Compare the two refinements on the same seven 6 by 6 boards. Each column gives a median. Time and memory come from separate calls to the solver.')
+sub(148,'Search cost at 36 cells')
+rows=[['Method','Nodes','Time (ms)','Peak (KiB)']]
+for key,name in zip(METHODS,('Brute force','Backtracking','Depth pruning','Colour bound','Memoised backtracking','Distance bound')):
+    rows.append([name,count(key),ms(key),f'{data[key][6][2]:.2f}'])
+table(164,[56,266,358,465],rows,23)
+assert para(350,'The CSV also reports the minimum, maximum and sample standard deviation of the five batch averages. Peak KiB measures Python allocations tracked by tracemalloc during one additional solve per input. It excludes the desktop, trace and existing interpreter memory.') <= 410
+sub(434,'Backtracking with a table of visited boards')
+assert para(460,'Store the smallest depth for each immutable grid. If the same grid returns at equal or greater depth, its legal suffixes are identical and it has no more moves available. Cut that visit. A shallower return must still be explored. With S distinct states, the table costs O(N S) extra space.') <= 528
+para(535,f'Here the median falls from {count("fast")} to {count("memo")} nodes. Compare the two peak memory readings above.')
+sub(586,'A second lower bound for branch and bound')
+assert para(610,'Give a side edge cost zero for equal colours and one for different colours. Use 0-1 BFS from the top left. Initially, every flooded cell has distance zero. In one move each newly joined patch touches the old region across one edge and has zero cost inside. By induction, a cell reached after t moves has distance at most t. So the greatest shortest distance is a lower bound.') <= 693
+assert para(704,f'Take the maximum of that distance and the colour count. Computing both costs O(N) per board. At 36 cells the distance bound generated {count("strong")} nodes versus {count("bnb")} for the colour bound. Compare the times to see the cost of computing the extra bound.') <= 765
 pdf.showPage()
 pdf.save()

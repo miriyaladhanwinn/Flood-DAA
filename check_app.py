@@ -1,5 +1,9 @@
 """Offscreen integration checks for the actual PyQt5 widgets, no desktop needed."""
 import os
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+from pathlib import Path
+from PyQt5.QtGui import QImage
 os.environ["QT_QPA_PLATFORM"]="offscreen"
 from PyQt5.QtCore import Qt
 from PyQt5.QtTest import QTest
@@ -78,16 +82,56 @@ def main():
     lab.submit()
     assert lab.best=='BR' and lab.tabs.isEnabled()
     lab.tabs.setCurrentIndex(3)
-    for pair in range(3):
+    for pair in range(lab.pair.count()):
         lab.pair.setCurrentIndex(pair)
         qt.processEvents()
         assert not lab.grab().isNull()
+    plot=lab.plots[0]
+    assert len(plot.points)==10
+    key=plot.keys[0]
+    QTest.mouseClick(plot,Qt.LeftButton,pos=plot.legend[key].center().toPoint())
+    qt.processEvents()
+    assert key in plot.hidden and len(plot.points)==5
+    QTest.keyClick(plot, Qt.Key_1)
+    assert not plot.hidden
+    QTest.keyClick(lab,Qt.Key_1,Qt.AltModifier)
+    assert lab.tabs.currentIndex()==0
+    lab.load('Review board')
+    lab.mode.setCurrentIndex(list(METHODS).index('memo'))
+    QTest.keyClick(lab,Qt.Key_P,Qt.ControlModifier)
+    assert lab.stack.currentIndex()==1
+    QTest.keyClick(lab,Qt.Key_Right,Qt.AltModifier)
+    assert lab.index==1
+    i=next(i for i,e in enumerate(lab.events) if e['action']=='revisit')
+    lab.show_step(i)
+    assert lab.actions[lab.code.currentRow()]=='revisit'
+    lab.flip()
+    with TemporaryDirectory() as folder:
+        path=str(Path(folder)/'tree.png')
+        with patch('app.QFileDialog.getSaveFileName',return_value=(path,'PNG')):
+            lab.export_tree()
+        assert not QImage(path).isNull()
+        assert lab.index==len(lab.events)-1
+        assert any(t.text()=='Depth 0' for t in lab.tree.scene().items() if hasattr(t,'text'))
+        lab.mode.setCurrentIndex(1)
+        with patch('app.TRACE',2):
+            lab.load('Review board')
+        with patch('app.QFileDialog.getSaveFileName',return_value=(path,'PNG')):
+            lab.export_tree()
+        assert 'partial' in lab.notice.text() and not QImage(path).isNull()
+    for spin,v in zip(lab.dimensions,(2,3,6)):
+        spin.setValue(v)
+    lab.randomize()
+    assert len(lab.board)==2 and len(lab.board[0])==3 and len(set(''.join(lab.board)))==6
+    lab.dimensions[0].setValue(1)
+    lab.randomize()
+    assert 'one colour per cell' in lab.notice.text()
     for _ in QUESTIONS:
         lab.reveal()
         assert lab.answer.text()==QUESTIONS[lab.q][1]
         lab.next_question()
     lab.close()
-    print('Passed all seven presets, four search modes, five tabs, replay, tree navigation, game, input and viva checks.')
+    print('Passed all seven presets, six search modes, five tabs, replay, tree navigation, game, input, shortcuts, pseudocode, graph legends, PNG export and viva checks.')
 
 
 if __name__=='__main__':

@@ -1,5 +1,7 @@
 """Produce paired timing measurements. Only Python's standard library is required."""
 import csv
+import gc
+import tracemalloc
 import platform
 import random
 import statistics
@@ -9,7 +11,7 @@ from time import perf_counter_ns
 from flood import region, replay, solve
 
 ROOT = Path(__file__).resolve().parent
-METHODS = ("brute", "bt", "fast", "bnb")
+METHODS = ("brute", "bt", "fast", "bnb", "memo", "strong")
 SEED, CASES, REPEATS = 211, 7, 5
 SIZES = range(2, 7)
 
@@ -53,6 +55,16 @@ def run():
                        batch=batches[k], runtime=runtime)
             row.update({f"ms_{i+1}": round(x, 7) for i, x in enumerate(samples[k])})
             row["median_ms"] = round(statistics.median(samples[k]), 7)
+            row.update(min_ms=round(min(samples[k]), 7), max_ms=round(max(samples[k]), 7),
+                       stdev_ms=round(statistics.stdev(samples[k]), 7))
+            # One additional invocation, outside all timing windows.
+            gc.collect()
+            tracemalloc.start()
+            try:
+                solve(board, k, trace=False)
+                row["peak_kib"] = round(tracemalloc.get_traced_memory()[1] / 1024, 3)
+            finally:
+                tracemalloc.stop()
             records.append(row)
     with (ROOT / "measurements.csv").open("w", newline="", encoding="utf-8") as f:
         out = csv.DictWriter(f, fieldnames=list(records[0]), lineterminator="\n")
@@ -71,7 +83,8 @@ def summary():
             block = [r for r in rows if r["method"] == k and int(r["side"]) == n]
             assert len(block) == CASES
             series[k][n] = (statistics.median(float(r["median_ms"]) for r in block),
-                            statistics.median(int(r["generated"]) for r in block))
+                            statistics.median(int(r["generated"]) for r in block),
+                            statistics.median(float(r["peak_kib"]) for r in block))
     return series
 
 

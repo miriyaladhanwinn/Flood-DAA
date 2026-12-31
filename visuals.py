@@ -1,15 +1,16 @@
 """Native widgets for the Flood board, state-space tree and benchmark plots."""
 from math import ceil, floor, log10
 from PyQt5.QtCore import Qt, QRectF, QPointF, pyqtSignal
-from PyQt5.QtGui import QPainter, QColor, QPen, QFont, QBrush, QPixmap
-from PyQt5.QtWidgets import QWidget, QGraphicsScene, QGraphicsView, QGraphicsPixmapItem
-from flood import region, paint, lower_bound
+from PyQt5.QtGui import QPainter, QColor, QPen, QFont, QImage, QPixmap
+from PyQt5.QtWidgets import QWidget, QGraphicsScene, QGraphicsView, QGraphicsPixmapItem, QToolTip
+from flood import region, paint, lower_bound, strong_bound
 from benchmark import summary, SIZES
 
 INK, MUTED, PAPER = '#152b48', '#4b6078', '#f3f6fb'
 VIOLET, TEAL, GOLD, ROSE, BLUE = '#5941c9', '#007760', '#b75b08', '#bf2647', '#1d6ac2'
 COLORS = dict(R='#ff8587', G='#47d6a1', B='#71baff', Y='#ffdb61', O='#ffab64', P='#c1a5ff')
-METHODS = dict(brute='Brute force', bt='Backtracking', fast='Pruned BT', bnb='Branch & bound')
+METHODS = dict(brute='Brute force', bt='Backtracking', fast='Pruned BT', bnb='Branch & bound',
+               memo='Memoised BT', strong='Distance bound')
 
 
 def face(px=14, bold=False):
@@ -55,6 +56,7 @@ class Board(QWidget):
         self.setMinimumSize(135, 135)
 
     def display(self, grid):
+        self.setAccessibleName(f"Board {'/'.join(grid)}, {len(region(grid)[0])} flooded cells")
         self.grid = grid
         self.update()
 
@@ -139,6 +141,23 @@ class Tree(QGraphicsView):
         else:
             super().mousePressEvent(event)
 
+    def save_png(self, filename):
+        scene = self.scene()
+        bounds = scene.sceneRect()
+        if not scene.items() or bounds.isEmpty():
+            return False
+        scale = min(2, 8192 / max(bounds.width(), bounds.height()),
+                    (16000000 / (bounds.width() * bounds.height())) ** .5)
+        image = QImage(ceil(bounds.width()*scale), ceil(bounds.height()*scale), QImage.Format_RGB32)
+        if image.isNull():
+            return False
+        image.fill(QColor(PAPER))
+        painter = QPainter(image)
+        painter.setRenderHints(self.renderHints())
+        scene.render(painter)
+        painter.end()
+        return image.save(filename, 'PNG')
+
     def display(self,events,index,method,preview=False):
         scene = self.scene()
         scene.clear()
@@ -146,6 +165,12 @@ class Tree(QGraphicsView):
         current = events[index]
         best = current['best']
         nodes, pos = tree_nodes(events, len(events)-1 if preview else index)
+        self.setAccessibleName(f"Search tree, {len(nodes)} nodes, current path {current['path'] or 'Start'}")
+        for depth in range(max(map(len, nodes))+1):
+            level = scene.addSimpleText(f'Depth {depth}', face(12, True))
+            level.setBrush(QColor(MUTED))
+            level.setPos(-76, depth*101+33)
+            self.items_drawn.append(level)
         for path,(x,y) in pos.items():
             if path:
                 a,b = pos[path[:-1]]
@@ -157,7 +182,7 @@ class Tree(QGraphicsView):
             tone, symbol = MUTED,''
             if action in ('limit','infeasible'):
                 tone, symbol = ROSE,'!'
-            elif action == 'prune':
+            elif action in ('prune', 'revisit'):
                 tone, symbol = GOLD,'×'
             elif action in ('goal','record'):
                 tone, symbol = TEAL,'✓'
@@ -176,8 +201,9 @@ class Tree(QGraphicsView):
                    VIOLET if active else tone,3 if active else 1.5)
             board_image(p,grid,26,7,50,48,True)
             label = (path or 'Start') if len(path)<7 else '…'+path[-5:]
-            if method=='bnb':
-                label += ' / '+str(len(path)+lower_bound(grid,region(grid)[0]))
+            if method in ('bnb', 'strong'):
+                bound = strong_bound if method=='strong' else lower_bound
+                label += ' / '+str(len(path)+bound(grid,region(grid)[0]))
             text(p,(3,55,96,22),label,11,tone,True)
             text(p,(78,4,19,24),symbol,17,tone,True)
             p.end()
@@ -200,22 +226,62 @@ class Plot(QWidget):
     def __init__(self):
         super().__init__()
         self.data = summary()
-        self.keys, self.metric = ('bt',), 0
+        self.setMouseTracking(True)
+        self.setFocusPolicy(Qt.StrongFocus)
+        self.draw(('bt',), 0)
         self.setMinimumSize(340,220)
 
     def draw(self,keys,metric):
         self.keys, self.metric = keys,metric
+        self.hidden = set()
+        self.points, self.legend = [], {}
+        self.setAccessibleName(['Time in milliseconds','Generated nodes','Peak KiB'][metric])
+        self.setAccessibleDescription(' '.join(
+            f'{METHODS[k]} at {n*n} cells {self.data[k][n][metric]:.6g}.'
+            for k in keys for n in SIZES))
         self.update()
+
+    def toggle(self, key):
+        if key in self.hidden:
+            self.hidden.remove(key)
+        elif len(self.keys) - len(self.hidden) > 1:
+            self.hidden.add(key)
+        else:
+            self.hidden.clear()
+        self.update()
+
+    def keyPressEvent(self, event):
+        i = event.key() - Qt.Key_1
+        if 0 <= i < len(self.keys):
+            self.toggle(self.keys[i])
+        else:
+            super().keyPressEvent(event)
+
+    def mousePressEvent(self, event):
+        for key, rect in self.legend.items():
+            if rect.contains(QPointF(event.pos())):
+                self.toggle(key)
+                return
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        hits = [caption for pt, caption in self.points
+                if (pt-QPointF(event.pos())).manhattanLength() <= 12]
+        if hits:
+            QToolTip.showText(event.globalPos(), '\n'.join(hits), self)
+        else:
+            QToolTip.hideText()
 
     def paintEvent(self,event):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         w,h = self.width(),self.height()
         square(p,0,0,w,h,'#ffffff',12)
-        title = ['Execution time (ms)','Generated nodes'][self.metric]
+        title = ['Execution time (ms)','Generated nodes','Peak Python memory (KiB)'][self.metric]
         text(p,(0,9,w,24),title,16,INK,True)
         values = self.data
-        peak = max(values[k][n][self.metric] for n in SIZES for k in self.keys)
+        self.points = []
+        peak = max(values[k][n][self.metric] for n in SIZES for k in self.keys if k not in self.hidden) or 1
         base = 10**floor(log10(peak/4))
         unit = ceil(peak/4/base)*base
         def point(n,k):
@@ -229,13 +295,20 @@ class Plot(QWidget):
             text(p,(point(n,self.keys[0]).x()-18,h-49,36,20),n*n,12,MUTED)
         text(p,(0,h-28,w,21),'Input size N (cells)',12,INK,True)
         for i,k in enumerate(self.keys):
-            color = dict(bt=VIOLET,bnb=TEAL,brute=GOLD)[k]
+            color = dict(bt=VIOLET,bnb=TEAL,brute=GOLD,fast=BLUE,memo=TEAL,strong=VIOLET)[k]
             slot = w/len(self.keys)
-            text(p,(slot*i,36,slot,23),METHODS[k],13,color,True)
+            self.legend[k] = QRectF(slot*i,36,slot,23)
+            hidden = k in self.hidden
+            mark = '○' if hidden else ('●' if i==0 else '■')
+            text(p,(slot*i,36,slot,23),mark+'  '+METHODS[k],13,MUTED if hidden else color,True)
+            if hidden:
+                continue
             pts = [point(n,k) for n in SIZES]
             p.setPen(QPen(QColor(color),2.7))
             for a,b in zip(pts,pts[1:]):
                 p.drawLine(a,b)
-            for a in pts:
+            unit_label = ['ms','nodes','KiB'][self.metric]
+            for a,n in zip(pts, SIZES):
+                self.points.append((a, f'{METHODS[k]} · {n*n} cells · {values[k][n][self.metric]:.7g} {unit_label}'))
                 square(p,a.x()-4,a.y()-4,8,8,color,4 if i==0 else 0)
         p.end()
